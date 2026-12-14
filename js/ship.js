@@ -212,8 +212,8 @@ export class Ship {
 
   forward(out = new THREE.Vector3()) { return out.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw)); }
 
-  addHole(local) {
-    if (this.holes.filter((h) => !h.fixed).length >= 6) return null;
+  addHole(local, force = false) {
+    if (!force && this.holes.filter((h) => !h.fixed).length >= 6) return null;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshStandardMaterial({ map: this.holeTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6;
     m.position.copy(local).setY(local.y + 0.025);
@@ -261,6 +261,18 @@ export class Ship {
     h.obj = g;
   }
   openHoles() { return this.holes.filter((h) => !h.fixed); }
+  // host'tan gelen delik listesi [[x, z, yamalı], ...]
+  syncHoles(list) {
+    const sig = list.map((h) => h.join(',')).join(';');
+    if (sig === this._holeSig) return;
+    this._holeSig = sig;
+    for (const h of this.holes) this.holeGroup.remove(h.obj);
+    this.holes = [];
+    for (const [x, z, fixed] of list) {
+      const h = this.addHole(new THREE.Vector3(x, SHIP.mainDeckY, z), true);
+      if (h && fixed) this.fixHole(h);
+    }
+  }
 
   update(dt, t, wind, world, events) {
     // Yelkenler ve rüzgar
@@ -293,7 +305,7 @@ export class Ship {
           const push = min - d;
           this.pos.x += (dx / d) * push; this.pos.z += (dz / d) * push;
           const impact = Math.abs(this.speed);
-          if (impact > 1.2 && this.hitCooldown <= 0) {
+          if (impact > 1.2 && this.hitCooldown <= 0 && this.authority !== false) {
             this.hitCooldown = 1.2;
             const n = Math.min(3, 1 + Math.floor(impact / 2.5));
             for (let i = 0; i < n; i++) this.addHole(this.randomDeckPoint());
