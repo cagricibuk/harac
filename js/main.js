@@ -1,0 +1,752 @@
+// HARAÇ v0.1 — giriş noktası: yükleme, sahne, girdi, etkileşim, HUD, döngü
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createWater, createSky, createClouds, waterHeight } from './ocean.js';
+import { buildWorld } from './world.js';
+import { Ship, SHIP, K } from './ship.js';
+import { Player } from './player.js';
+import { Sfx } from './audio.js';
+import { Foam, Drops } from './fx.js';
+import { Combat } from './combat.js';
+import { Quest } from './quest.js';
+
+const TEST = new URLSearchParams(location.search).has('test');
+const $ = (s) => document.querySelector(s);
+
+// ---------- deterministik rastgele ----------
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---------- yükleme ----------
+const FILES = ['Ship_Large', 'Characters_Henry', 'Characters_Anne', 'Characters_Captain_Barbarossa', 'Prop_Bucket', 'UI_Wood', 'Prop_Barrel',
+  'Prop_Chest_Closed', 'Prop_Chest_Gold', 'Environment_PalmTree_1', 'Environment_PalmTree_2', 'Environment_PalmTree_3',
+  'Environment_Rock_1', 'Environment_Rock_2', 'Environment_Rock_3', 'Environment_Rock_4', 'Environment_Rock_5',
+  'Environment_Cliff1', 'Environment_Cliff2', 'Environment_Cliff3', 'Environment_Cliff4', 'Environment_Dock', 'Environment_Dock_Pole',
+  'Environment_House2', 'Environment_Skulls', 'Environment_LargeBones', 'Prop_Skull', 'Prop_GoldBag'];
+
+const BUNDLE_BYTES = 8869617;
+const COMBAT_BYTES = 5100550;
+const COMBAT_FILES = ['Characters_Skeleton', 'Characters_Skeleton_Headless', 'Characters_Sharky', 'Characters_Mako', 'Weapon_Cutlass', 'Weapon_Pistol', 'Prop_Coins', 'UI_ChickenLeg'];
+
+// Modeller JSON paketlerinde (base64 GLB) geliyor
+async function loadPack(url, bytes, names, models, onProgress) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(url + ' ' + res.status);
+  const reader = res.body.getReader();
+  const chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    onProgress(Math.min(0.95, got / bytes) * 0.85);
+  }
+  const pack = JSON.parse(await new Blob(chunks).text());
+  const loader = new GLTFLoader();
+  let n = 0;
+  for (const f of names) {
+    const bin = Uint8Array.from(atob(pack[f]), (c) => c.charCodeAt(0));
+    const g = await loader.parseAsync(bin.buffer, '');
+    g.scene.traverse((o) => {
+      if (o.isMesh && o.material) { o.material.roughness = Math.max(0.7, o.material.roughness ?? 1); o.material.metalness = 0; }
+    });
+    models[f] = g;
+    n++; onProgress(0.85 + 0.15 * (n / names.length));
+  }
+}
+
+async function loadAll(onProgress) {
+  const models = {};
+  // GitHub Pages: ayrı .glb dosyaları (assets/manifest.json varsa). Artifact: JSON paketleri.
+  let manifest = null;
+  try { const r = await fetch('assets/manifest.json'); if (r.ok) manifest = await r.json(); } catch { /* paket modu */ }
+  if (manifest) {
+    const loader = new GLTFLoader();
+    const names = [...FILES, ...COMBAT_FILES];
+    let n = 0;
+    await Promise.all(names.map(async (f) => {
+      const g = await loader.loadAsync(`assets/${f}.glb`);
+      g.scene.traverse((o) => { if (o.isMesh && o.material) { o.material.roughness = Math.max(0.7, o.material.roughness ?? 1); o.material.metalness = 0; } });
+      models[f] = g; n++; onProgress(n / names.length);
+    }));
+  } else {
+    await loadPack('models.json', BUNDLE_BYTES, FILES, models, (p) => onProgress(p * 0.62));
+    await loadPack('combat.json', COMBAT_BYTES, COMBAT_FILES, models, (p) => onProgress(0.62 + p * 0.38));
+  }
+  return {
+    models,
+    clone(name) {
+      const o = models[name].scene.clone(true);
+      o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      return o;
+    },
+  };
+}
+
+const CHARS = [
+  { id: 'Characters_Henry', name: 'Henry', note: 'Bandanalı tayfa' },
+  { id: 'Characters_Anne', name: 'Anne', note: 'Sarışın korsan' },
+  { id: 'Characters_Captain_Barbarossa', name: 'Barbarossa', note: 'Papağanlı kaptan' },
+];
+
+class Game {
+  constructor(A) {
+    this.A = A;
+    this.t = 0;
+    this.rng = mulberry(7);
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
+    r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    r.setSize(innerWidth, innerHeight);
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.autoClear = false;
+    document.body.prepend(r.domElement);
+
+    const scene = this.scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2('#cfe6ee', 0.0021);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 6000);
+    this.sunDir = new THREE.Vector3(-0.55, 0.42, 0.5).normalize();
+    this.hemi = new THREE.HemisphereLight('#cfeaff', '#4c7f86', 1.25);
+    scene.add(this.hemi);
+    this.fogCol = new THREE.Color('#cfe6ee');
+    const sun = this.sun = new THREE.DirectionalLight('#ffe3b8', 2.7);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 140;
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+    scene.add(sun, sun.target);
+    this.sky = createSky(this.sunDir);
+    scene.add(this.sky);
+    scene.add(createClouds(this.rng));
+
+    this.world = buildWorld(scene, A, this.rng);
+    this.water = createWater(this.world.islands.map((i) => ({ x: i.x, z: i.z, r: i.shore })));
+    this.water.material.uniforms.uSunDir.value.copy(this.sunDir);
+    scene.add(this.water);
+
+    this.ship = new Ship(A.models.Ship_Large.scene);
+    scene.add(this.ship.root);
+    this.ship.reset(this.world.port.shipPos, this.world.port.shipYaw);
+    // güverte eşyaları
+    this.deckBucket = A.clone('Prop_Bucket'); this.deckBucket.scale.setScalar(0.55);
+    this.deckBucket.position.copy(SHIP.bucketSpot);
+    this.ship.root.add(this.deckBucket);
+    const barrel = A.clone('Prop_Barrel'); barrel.position.copy(SHIP.plankSpot); this.ship.root.add(barrel);
+    const logs = A.clone('UI_Wood'); logs.scale.setScalar(1.1); logs.position.copy(SHIP.plankSpot).add(new THREE.Vector3(0, 0.88, 0)); this.ship.root.add(logs);
+    // çıkrık direği (pakette ırgat yok: iskele direği kullanılıyor)
+    const pole = A.clone('Environment_Dock_Pole'); pole.scale.setScalar(1.3); pole.position.copy(SHIP.capstan); this.ship.root.add(pole);
+    this.markers = this.makeMarkers();
+    this.bucketLocal = SHIP.bucketSpot.clone();
+
+    // 1. şahıs kollar için ayrı sahne
+    this.vmScene = new THREE.Scene();
+    this.vmCam = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.01, 10);
+    this.vmScene.add(new THREE.HemisphereLight('#cfeaff', '#4c7f86', 1.3));
+    this.vmSun = new THREE.DirectionalLight('#ffe3b8', 2.4);
+    this.vmScene.add(this.vmSun, this.vmSun.target);
+
+    // son işlem: bloom (parlak efektler ve güneş yansıması parlar)
+    try {
+      const c = this.composer = new EffectComposer(r);
+      c.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+      c.addPass(new RenderPass(scene, this.camera));
+      this.vmPass = new RenderPass(this.vmScene, this.vmCam); this.vmPass.clear = false; this.vmPass.clearDepth = true;
+      c.addPass(this.vmPass);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.55, 0.92);
+      c.addPass(this.bloom);
+      c.addPass(new OutputPass());
+    } catch (err) { console.warn('bloom yok', err); this.composer = null; }
+    this.foam = new Foam(scene);
+    this.drops = new Drops(scene);
+    this.sfx = new Sfx();
+    this.events = [];
+    this.wind = { dir: new THREE.Vector3(-1, 0, 0), strength: 0.9, angle: Math.PI };
+    this.goals = { anchor: false, sails: false, wheel: false, done: false };
+    this.input = { f: 0, b: 0, l: 0, r: 0, run: false, jump: false, jumpPressed: false, mx: 0, my: 0, e: false, ePressed: false, eReleased: false,
+      lmb: false, rmb: false, lmbPressed: false, lmbReleased: false, w1: false, w2: false, wheel: 0 };
+    this.mode = 'sail';
+    this.shake = 0;
+    this.hold = { target: null, t: 0 };
+    this.foamT = 0;
+    this.toastT = 0;
+    this.playing = false;
+    this.charIdx = 0;
+    this.setCharacter(0);
+    this.combat = new Combat(this, A);
+    this.combat.attach(this.player);
+    this.quest = new Quest(this, A);
+    this.makoMarker = this.markerSprite(this.quest.mako.position.clone().add(new THREE.Vector3(0, 3.1, 0)));
+    this.scene.add(this.makoMarker);
+    this.bindInput();
+    addEventListener('resize', () => this.resize());
+  }
+
+  setCharacter(i) {
+    this.charIdx = i;
+    if (this.player) {
+      this.player.body.removeFromParent();
+      this.player.vmRoot.removeFromParent();
+    }
+    const g = this.A.models[CHARS[i].id];
+    this.player = new Player(g, this.scene, this.vmScene, CHARS[i].name);
+    this.ship.root.add(this.player.body);
+    const bucket = this.A.clone('Prop_Bucket'); bucket.scale.setScalar(0.42);
+    const wdisc = new THREE.Mesh(new THREE.CircleGeometry(0.13, 20), new THREE.MeshStandardMaterial({ color: '#2fa6bf', roughness: 0.2 }));
+    wdisc.rotation.x = -Math.PI / 2; wdisc.position.y = 0.24; wdisc.visible = false;
+    bucket.add(wdisc); bucket.userData.water = wdisc;
+    const wood = this.A.clone('UI_Wood'); wood.scale.setScalar(0.62);
+    for (const o of [bucket, wood]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
+    this.player.setItemModels({ bucket, plank: wood });
+    if (this.combat) this.combat.attach(this.player);
+  }
+
+  resize() {
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.composer?.setSize(innerWidth, innerHeight);
+    for (const c of [this.camera, this.vmCam]) { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }
+  }
+
+  bindInput() {
+    const I = this.input;
+    const key = (e, down) => {
+      if (!this.playing) return;
+      switch (e.code) {
+        case 'KeyW': case 'ArrowUp': I.f = down ? 1 : 0; break;
+        case 'KeyS': case 'ArrowDown': I.b = down ? 1 : 0; break;
+        case 'KeyA': case 'ArrowLeft': I.l = down ? 1 : 0; break;
+        case 'KeyD': case 'ArrowRight': I.r = down ? 1 : 0; break;
+        case 'ShiftLeft': case 'ShiftRight': I.run = down; break;
+        case 'Space': if (down && !I.jump) I.jumpPressed = true; I.jump = down; e.preventDefault(); break;
+        case 'KeyE': if (down && !I.e) I.ePressed = true; if (!down && I.e) I.eReleased = true; I.e = down; break;
+        case 'KeyQ': if (down) { if (this.player.held === 'loot') this.quest.drop(); else if (this.player.held) this.dropItem(); else I.dodge = true; } break;
+        case 'KeyM': if (down && this.mode === 'sail') this.quest.toggleMap(); break;
+        case 'Digit1': if (down && this.mode === 'sail') I.w1 = true; break;
+        case 'Digit2': if (down && this.mode === 'sail') I.w2 = true; break;
+        case 'KeyV': if (down) {
+          const P = this.player;
+          if (P.locked === 'wheel') { P.helmCam = !P.helmCam; this.helmPref = P.helmCam; }
+          else P.thirdPerson = !P.thirdPerson;
+        } break;
+        case 'KeyG': if (down && this.mode === 'sail') { this.ship.addHole(this.ship.randomDeckPoint()); this.sfx.knock(); } break;
+      }
+      if (this.mode === 'combat' && down && this.combat) {
+        const C = this.combat;
+        switch (e.code) {
+          case 'Digit1': I.w1 = true; break;
+          case 'Digit2': I.w2 = true; break;
+          case 'KeyZ': C.spawn('skeleton'); break;
+          case 'KeyX': C.spawn('headless'); break;
+          case 'KeyC': C.spawn('sharky'); break;
+          case 'KeyB': C.spawn('mako'); break;
+          case 'KeyN': C.startWave(); break;
+          case 'KeyK': C.clear(); break;
+          case 'KeyI': C.god = !C.god; break;
+        }
+      }
+    };
+    addEventListener('keydown', (e) => { if (!e.repeat) key(e, true); });
+    addEventListener('keyup', (e) => key(e, false));
+    addEventListener('mousemove', (e) => {
+      const locked = document.pointerLockElement === this.renderer.domElement;
+      // kilit alınamazsa basılı tutup sürükleyerek bak
+      if (locked || (this.playing && (e.buttons & 1))) { I.mx += e.movementX; I.my += e.movementY; }
+    });
+    this.renderer.domElement.addEventListener('click', () => { if (this.playing && !document.pointerLockElement) this.lock(); });
+    addEventListener('mousedown', (e) => {
+      if (!this.playing) return;
+      if (e.button === 0) { if (!I.lmb) I.lmbPressed = true; I.lmb = true; }
+      if (e.button === 2) I.rmb = true;
+    });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) { if (I.lmb) I.lmbReleased = true; I.lmb = false; }
+      if (e.button === 2) I.rmb = false;
+    });
+    addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('wheel', (e) => { if (this.playing) I.wheel = Math.sign(e.deltaY); }, { passive: true });
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement) this.hadLock = true;
+      else if (this.hadLock && this.playing && !TEST) { this.hadLock = false; this.showMenu(); }
+    });
+    addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.playing && !document.pointerLockElement) this.showMenu(); });
+  }
+  lock() { try { const p = this.renderer.domElement.requestPointerLock(); p?.catch?.(() => {}); } catch { /* yok */ } }
+
+  showMenu() {
+    this.playing = false;
+    Object.assign(this.input, { f: 0, b: 0, l: 0, r: 0, run: false, e: false, jump: false, lmb: false, rmb: false });
+    $('#menu').style.display = 'grid'; $('#hud').style.display = 'none';
+    $('#start').textContent = this.started && this.mode === 'sail' ? 'Devam et' : 'Denize aç';
+    $('#fight').textContent = this.mode === 'combat' ? 'Dövüşe dön' : 'Dövüş testi';
+  }
+  async start(mode = 'sail') {
+    this.sfx.init();
+    if (mode !== this.mode || !this.started) this.setMode(mode);
+    this.started = true;
+    this.playing = true;
+    $('#menu').style.display = 'none'; $('#hud').style.display = 'block';
+    this.lock();
+  }
+  setMode(mode) {
+    const P = this.player;
+    if (this.mode === 'combat' && mode !== 'combat') {
+      this.combat.exit();
+      if (P.held === 'loot') this.quest.drop();
+      if (P.mode === 'world') P.toShip(this.ship, SHIP.spawn.clone());
+      P.p.copy(SHIP.spawn); P.v.set(0, 0, 0); P.yaw = Math.PI / 2;
+      this.camera.fov = 72; this.camera.updateProjectionMatrix();
+    }
+    this.mode = mode;
+    const sail = mode === 'sail';
+    $('#status').style.display = sail ? 'block' : 'none';
+    $('#goals').style.display = sail ? 'block' : 'none';
+    if (mode === 'combat') {
+      this.combat.enter();
+      this.toast('Dövüş testi', 'N: dalga başlat · Z/X/C/B: tek düşman');
+    } else if (!this.introShown) { this.introShown = true; this.toast('Liman', 'İskeledeki Mako seni bekliyor'); }
+  }
+
+  toast(big, small = '') {
+    const el = $('#toast');
+    el.innerHTML = '';
+    el.append(big);
+    if (small) { const s = document.createElement('small'); s.textContent = small; el.append(s); }
+    el.style.opacity = 1; this.toastT = 3.5;
+  }
+
+  // ---------- etkileşimler ----------
+  interactables() {
+    const S = this.ship, P = this.player, list = [];
+    if (P.mode === 'ship') {
+      if (!P.locked) list.push({ id: 'wheel', local: SHIP.wheelCenter, r: 0.6, text: '<b>[E]</b> Dümene geç', press: () => { P.locked = 'wheel'; P.activity = { kind: 'wheel', t: 0 }; P.yaw = Math.PI / 2; P.pitch = -0.12; P.helmCam = !!this.helmPref; P.helmYaw = 0; this.sfx.knock(); } });
+      const sail = (key, mast, name) => {
+        const open = S.sails[key] > 0.5;
+        list.push({
+          id: 'sail' + key, local: mast.clone().add(new THREE.Vector3(0, 1.0, 0)), r: 0.95,
+          text: `<b>[E basılı]</b> ${name} ${open ? 'topla' : 'aç'}`, holdable: true,
+          hold: (dt, h) => {
+            if (h.dir === undefined) h.dir = open ? -1 : 1;
+            S.sails[key] = Math.max(0, Math.min(1, S.sails[key] + h.dir * 0.55 * dt));
+            P.activity.kind = 'rope';
+            h.snd = (h.snd || 0) - dt; if (h.snd < 0) { h.snd = 0.45; this.sfx.sail(); }
+            return h.dir > 0 ? S.sails[key] : 1 - S.sails[key];
+          },
+        });
+      };
+      sail('main', SHIP.mainMast, 'Ana yelkeni');
+      sail('fore', SHIP.foreMast, 'Pruva yelkenini');
+      if (S.anchorDown) list.push({
+        id: 'anchor', local: SHIP.capstan.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.9, text: '<b>[E basılı]</b> Çapayı kaldır', holdable: true,
+        hold: (dt, h) => { h.p = (h.p || 0) + dt / 2.4; P.activity.kind = 'capstan'; h.snd = (h.snd || 0) - dt; if (h.snd < 0) { h.snd = 0.3; this.sfx.chain(); } if (h.p >= 1) { S.anchorDown = false; this.sfx.bell(); } return h.p; },
+      });
+      else list.push({ id: 'anchor', local: SHIP.capstan.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.9, text: '<b>[E]</b> Çapayı at', press: () => { S.anchorDown = true; this.sfx.chain(); this.sfx.splash(1.5); } });
+      if (!P.held && this.deckBucket.parent) list.push({ id: 'bucket', local: this.bucketLocal.clone().add(new THREE.Vector3(0, 0.2, 0)), r: 0.45, text: '<b>[E]</b> Kovayı al', press: () => { P.held = 'bucket'; P.bucketFull = false; this.deckBucket.removeFromParent(); P.activity = { kind: 'grab', t: 0 }; this.sfx.pickup(); } });
+      if (!P.held) list.push({ id: 'plank', local: SHIP.plankSpot.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.5, text: '<b>[E]</b> Tahta al', press: () => { P.held = 'plank'; P.activity = { kind: 'grab', t: 0 }; this.sfx.pickup(); } });
+      for (const h of S.openHoles()) {
+        list.push({
+          id: h, local: h.local, r: 0.45,
+          text: P.held === 'plank' ? '<b>[E basılı]</b> Deliği yamala' : 'Delik! Yamamak için <b>tahta</b> al',
+          holdable: P.held === 'plank',
+          hold: (dt, st) => {
+            st.p = (st.p || 0) + dt / 1.5; P.activity.kind = 'hammer';
+            st.snd = (st.snd || 0) - dt; if (st.snd < 0) { st.snd = 0.28; this.sfx.knock(); }
+            if (st.p >= 1) { S.fixHole(h); P.held = null; this.sfx.fixDone(); }
+            return st.p;
+          },
+        });
+      }
+    }
+    if (this.mode === 'sail' && this.quest) list.push(...this.quest.interactables());
+    return list;
+  }
+
+  pickTarget() {
+    const cam = this.camera, P = this.player;
+    const origin = cam.position, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    let best = null, bestD = 1e9;
+    for (const it of this.interactables()) {
+      const wp = it.world ? it.world.clone() : this.ship.root.localToWorld(it.local.clone());
+      const to = wp.clone().sub(origin);
+      const along = to.dot(dir);
+      if (along < 0.1 || along > (it.reach || 3.2)) continue;
+      const perp = to.clone().addScaledVector(dir, -along).length();
+      if (perp > it.r) continue;
+      if (along < bestD) { bestD = along; best = it; }
+    }
+    // bağlama göre eylemler (nişan almadan)
+    if (!best && P.mode === 'ship' && P.held === 'bucket') {
+      const nearRail = Math.abs(P.p.z) > 1.1 || P.p.x < -1.6 || P.p.x > 3.3;
+      if (!P.bucketFull && P.wading) best = { id: 'scoop', text: '<b>[E]</b> Kovayı doldur', press: () => { P.bucketFull = true; P.activity = { kind: 'scoop', t: 0 }; this.sfx.scoop(); } };
+      else if (P.bucketFull && nearRail) best = { id: 'throw', text: '<b>[E]</b> Suyu denize at', press: () => this.throwWater(true) };
+      else if (P.bucketFull) best = { id: 'throw', text: 'Küpeşteye git · <b>[E]</b> yere dök', press: () => this.throwWater(false) };
+      else if (this.ship.flood > 0.02) best = { id: 'hint', text: 'Su biriken ana güverteye in' };
+    }
+    if (!best && P.mode === 'world' && P.nearHull && P.inWater !== undefined) best = { id: 'climb', text: '<b>[E]</b> Gemiye tırman', press: () => { P.climbAboard(this.ship); this.sfx.splash(0.5); } };
+    if (P.locked === 'wheel') best = { id: 'unwheel', text: P.helmCam ? '<b>A / D</b> dümen · <b>fare</b> etrafa bak · <b>teker</b> yakınlaş · <b>V</b> 1. şahıs · <b>[E]</b> bırak' : '<b>A / D</b> dümeni çevir · <b>V</b> geniş kamera · <b>[E]</b> bırak', press: () => { P.locked = null; P.activity = { kind: 'idle', t: 0 }; } };
+    return best;
+  }
+
+  throwWater(overboard) {
+    const P = this.player, S = this.ship;
+    P.bucketFull = false; P.activity = { kind: 'throw', t: 0 };
+    this.sfx.throwWater();
+    const cam = this.camera;
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    const p = cam.position.clone().addScaledVector(dir, 0.6).add(new THREE.Vector3(0, -0.2, 0));
+    this.drops.emit(p, dir.clone().multiplyScalar(5).add(new THREE.Vector3(0, 2.5, 0)).add(S.velocity), 90, 1.6, 0.09, 1.4);
+    if (overboard) { S.flood = Math.max(0, S.flood - 0.05); setTimeout(() => this.sfx.splash(0.6), 500); }
+  }
+
+  dropItem() {
+    const P = this.player;
+    if (!P.held) return;
+    if (P.held === 'bucket') {
+      if (P.mode === 'ship') {
+        const fwd = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
+        this.bucketLocal = P.p.clone().addScaledVector(fwd, 0.6).setY(P.p.y);
+      } else this.bucketLocal = SHIP.bucketSpot.clone(); // denize düşen kova yerine geri döner
+      this.deckBucket.position.copy(this.bucketLocal);
+      this.ship.root.add(this.deckBucket);
+    }
+    P.held = null; P.bucketFull = false; this.sfx.drop();
+  }
+
+  // ---------- döngü ----------
+  step(dt) {
+    if (this.combat && this.mode === 'combat') dt *= this.combat.timeScale(dt);
+    this.t += dt;
+    const t = this.t, I = this.input, S = this.ship, P = this.player;
+    // rüzgar yavaşça döner
+    this.wind.angle = Math.PI + 0.25 + Math.sin(t * 0.012) * 0.6;
+    this.wind.dir.set(Math.cos(this.wind.angle), 0, Math.sin(this.wind.angle));
+    this.wind.strength = 0.85 + Math.sin(t * 0.05) * 0.15;
+
+    // dümen
+    if (P.locked === 'wheel') {
+      const w = (I.r - I.l);
+      const before = S.wheel;
+      S.wheel = Math.max(-1, Math.min(1, S.wheel + w * dt * 0.9));
+      if (Math.floor(before * 12) !== Math.floor(S.wheel * 12)) this.sfx.tick();
+    }
+    S.update(dt, t, this.wind, this.world, this.events);
+
+    // etkileşim
+    const tgt = this.playing && this.mode === 'sail' ? this.pickTarget() : null;
+    if (P.locked === 'wheel') P.activity.kind = 'wheel';
+    else if (['rope', 'capstan', 'hammer', 'dig'].includes(P.activity.kind) && !I.e) P.activity = { kind: 'idle', t: 0 };
+    if (P.inWater) P.activity.kind = 'swim'; else if (P.activity.kind === 'swim') P.activity = { kind: 'idle', t: 0 };
+    let ringP = 0;
+    if (tgt?.holdable) {
+      if (I.e) {
+        if (this.hold.target?.id !== tgt.id) this.hold = { target: tgt, st: {} };
+        ringP = tgt.hold(dt, this.hold.st);
+      } else this.hold = { target: null, st: {} };
+    } else if (tgt?.press && I.ePressed) tgt.press();
+    if (!I.e) this.hold = { target: null, st: {} };
+    if (['grab', 'scoop', 'throw'].includes(P.activity.kind) && P.activity.t > 0.8) P.activity = { kind: 'idle', t: 0 };
+
+    if (this.combat && this.playing) this.combat.update(dt, t, I);
+    if (this.mode === 'sail' && this.quest && this.playing) this.quest.update(dt, t);
+    P.update(dt, t, I, S, this.world, this.events);
+    if (P.inWater && P.mode === 'world' && (P.held === 'bucket' || P.held === 'plank')) this.dropItem();
+
+    // olaylar
+    for (const ev of this.events) this.onEvent(ev);
+    this.events.length = 0;
+
+    // kamera
+    P.cameraPose(S, this.camera, t);
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt * 1.8);
+      const s = this.shake * 0.08;
+      this.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s));
+    }
+    if (this.combat?.dead > 0) { this.camera.position.y -= 0.9; this.camera.rotateZ(0.5); }
+    if (!this.playing && !TEST) this.menuCamera(t);
+    this.camera.updateMatrixWorld(true);
+    this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
+    P.updateHands(dt, t, this.camera, S);
+
+    // efektler
+    this.fx(dt, t);
+
+    // ışık / su
+    const c = this.camera.position;
+    const sc = P.wideHelm() ? S.root.position : c;
+    this.sun.position.set(Math.round(sc.x) + this.sunDir.x * 60, this.sunDir.y * 60, Math.round(sc.z) + this.sunDir.z * 60);
+    this.sun.target.position.set(Math.round(sc.x), 0, Math.round(sc.z));
+    this.water.update(t, c);
+    const under = c.y < waterHeight(c.x, c.z, t);
+    if (under) this.scene.fog.color.set('#1d6f86'); else this.scene.fog.color.copy(this.fogCol);
+    this.scene.fog.density = under ? 0.06 : 0.0021;
+    this.vmSun.position.copy(this.sunDir).applyQuaternion(this.camera.quaternion.clone().invert()).multiplyScalar(5);
+
+    // ses
+    const hp = S.openHoles();
+    let leak = 0;
+    for (const h of hp) { const d = S.root.localToWorld(h.local.clone()).distanceTo(c); leak += 0.12 / (1 + d * 0.5); }
+    this.sfx.update(dt, { wind: this.wind.strength * (P.mode === 'ship' ? 1 : 0.6), speed: S.speed * (P.mode === 'ship' ? 1 : 0.4), leak: Math.min(0.3, leak), roll: S.rollV, onShip: P.mode === 'ship', underwater: P.inWater && c.y < waterHeight(c.x, c.z, t), height: c.y });
+
+    // HUD
+    if (this.mode === 'sail') this.updateGoals(t);
+    this.hud(dt, tgt, ringP);
+    // batma
+    if (S.sinking > 6.5 && !this.resetting) this.sinkReset();
+    I.mx = 0; I.my = 0; I.ePressed = false; I.eReleased = false; I.jumpPressed = false;
+    I.lmbPressed = false; I.lmbReleased = false; I.w1 = false; I.w2 = false; I.wheel = 0; I.dodge = false;
+  }
+
+  markerSprite(pos) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.markerTex(), depthTest: false, transparent: true }));
+    sp.position.copy(pos); sp.renderOrder = 10; sp.scale.setScalar(0.6);
+    return sp;
+  }
+  markerTex() {
+    if (this._mtex) return this._mtex;
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffc94d'; g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#5a2c06'; g.stroke();
+    g.fillStyle = '#3a1d05'; g.font = '900 70px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', 64, 70);
+    this._mtex = new THREE.CanvasTexture(c); this._mtex.colorSpace = THREE.SRGBColorSpace;
+    return this._mtex;
+  }
+
+  respawnOnShip() {
+    const P = this.player;
+    if (P.held === 'loot') this.quest.drop(); else if (P.held) this.dropItem();
+    if (P.mode === 'world') P.toShip(this.ship, SHIP.spawn.clone());
+    P.p.copy(SHIP.spawn); P.v.set(0, 0, 0); P.locked = null; P.activity = { kind: 'idle', t: 0 }; P.inWater = false;
+    this.toast('Gemide uyandın', 'Ganimetin düştüğün yerde kaldı');
+  }
+
+  // gün ilerledikçe güneş alçalır, ışık turuncuya döner (k: 0 sabah → 1 gün batımı)
+  setDaylight(k) {
+    if (this._dayK !== undefined && Math.abs(k - this._dayK) < 0.002) return;
+    this._dayK = k;
+    const L = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+    const el = THREE.MathUtils.lerp(0.62, 0.06, k);
+    const az = Math.atan2(0.5, -0.55);
+    this.sunDir.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).normalize();
+    const w = THREE.MathUtils.smoothstep(k, 0.4, 1);
+    this.sun.color.copy(L('#ffe3b8', '#ff8a4a', w)); this.sun.intensity = 2.7 - 1.1 * w;
+    this.hemi.intensity = 1.25 - 0.4 * w; this.hemi.color.copy(L('#cfeaff', '#ffcfa8', w));
+    const U = this.sky.material.uniforms;
+    U.uZen.value.copy(L('#2f7fcf', '#3e4f92', w)); U.uHor.value.copy(L('#cfe6ee', '#f7b386', w)); U.uWarm.value.copy(L('#ffd9a0', '#ff7a3c', w));
+    this.fogCol.copy(U.uHor.value);
+    const Wu = this.water.material.uniforms;
+    Wu.uHorizon.value.copy(U.uHor.value); Wu.uSky.value.copy(L('#5aa9e6', '#7b84c0', w));
+    Wu.uSunCol.value.copy(L('#ffdc9e', '#ff9a55', w)); Wu.uSunDir.value.copy(this.sunDir);
+    this.vmSun.color.copy(this.sun.color);
+  }
+
+  makeMarkers() {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffc94d'; g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#5a2c06'; g.stroke();
+    g.fillStyle = '#3a1d05'; g.font = '900 70px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', 64, 70);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const mk = (local) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      sp.position.copy(local); sp.renderOrder = 10; sp.scale.setScalar(0.4);
+      this.ship.root.add(sp); return sp;
+    };
+    return {
+      anchor: mk(SHIP.capstan.clone().add(new THREE.Vector3(0, 2.1, 0))),
+      main: mk(SHIP.mainMast.clone().add(new THREE.Vector3(0, 2.0, 0))),
+      fore: mk(SHIP.foreMast.clone().add(new THREE.Vector3(0, 2.0, 0))),
+      wheel: mk(SHIP.wheelCenter.clone().add(new THREE.Vector3(0, 0.75, 0))),
+    };
+  }
+
+  updateGoals(t) {
+    const S = this.ship, P = this.player, G = this.goals;
+    if (!S.anchorDown) G.anchor = true;
+    if (S.sails.main > 0.5 || S.sails.fore > 0.5) G.sails = true;
+    if (P.locked === 'wheel') G.wheel = true;
+    const pulse = 0.4 + Math.sin(t * 5) * 0.06;
+    const M = this.markers;
+    M.anchor.visible = S.anchorDown && !G.done;
+    M.main.visible = S.sails.main < 0.5 && !G.done;
+    M.fore.visible = S.sails.fore < 0.5 && !G.done;
+    M.wheel.visible = !G.wheel && !G.done;
+    for (const k in M) M[k].scale.setScalar(pulse);
+    const intro = this.quest.phase === 'intro';
+    this.makoMarker.visible = intro;
+    this.makoMarker.scale.setScalar(pulse * 1.6);
+    if (intro) for (const k in M) M[k].visible = false;
+    if (!G.done && G.anchor && G.sails && G.wheel) {
+      G.done = true; this.toast('Yelkenler fora!', 'Rüzgarı arkana al, kayalıklardan uzak dur');
+    }
+  }
+
+  menuCamera(t) {
+    const S = this.ship, a = t * 0.06;
+    const c = S.root.position;
+    this.camera.position.set(c.x + Math.cos(a) * 42, c.y + 12, c.z + Math.sin(a) * 42);
+    this.camera.lookAt(c.x - 9, c.y + 5, c.z);
+  }
+
+  onEvent(ev) {
+    const S = this.ship;
+    if (ev.type === 'step') this.sfx.step(ev.surface);
+    if (ev.type === 'jump') this.sfx.step('wood');
+    if (ev.type === 'splash') { this.sfx.splash(ev.size); this.drops.emit(ev.pos, new THREE.Vector3(0, 3, 0), 40, 2.5, 0.1); }
+    if (ev.type === 'fall') this.toast('Denize düştün!', 'Gövdeye yüz, [E] ile tırman');
+    if (ev.type === 'crash') {
+      this.sfx.crash(ev.power);
+      this.shake = Math.min(1.2, 0.4 + ev.power * 0.15);
+      const p = ev.pos.clone(); p.y = waterHeight(p.x, p.z, this.t) + 0.5;
+      this.drops.emit(p, new THREE.Vector3(0, 5, 0), 140, 4, 0.14, 1.6);
+      this.toast('Kayaya çarptık!', 'Güvertede delikler var: tahtayla yamala, kovayla boşalt');
+    }
+    if (ev.type === 'sinking') { this.toast('Gemi batıyor!', 'Mako bunu duymasın…'); this.sfx.sinkJingle(); }
+  }
+
+  sinkReset() {
+    this.resetting = true;
+    $('#fade').style.opacity = 1;
+    setTimeout(() => {
+      const P = this.player;
+      if (P.mode === 'world') P.toShip(this.ship, SHIP.spawn.clone());
+      P.locked = null; P.held = null; P.activity = { kind: 'idle', t: 0 };
+      this.ship.reset(new THREE.Vector3(30, 0, -4), 0);
+      P.p.copy(SHIP.spawn); P.v.set(0, 0, 0); P.yaw = Math.PI / 2;
+      this.bucketLocal = SHIP.bucketSpot.clone(); this.deckBucket.position.copy(this.bucketLocal); this.ship.root.add(this.deckBucket);
+      $('#fade').style.opacity = 0;
+      this.resetting = false;
+      this.toast('Limana geri sürüklendin', 'Bu sefer delikleri dert etme…');
+    }, 1300);
+  }
+
+  fx(dt, t) {
+    const S = this.ship;
+    const f = S.forward(new THREE.Vector3());
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    const W = (lx, lz) => new THREE.Vector3(S.pos.x - f.x * lx * K + r.x * lz * K, 0, S.pos.z - f.z * lx * K + r.z * lz * K);
+    this.foamT -= dt;
+    const sp = Math.abs(S.speed);
+    if (sp > 0.35 && this.foamT < 0) {
+      this.foamT = 0.07;
+      for (const side of [-1, 1]) {
+        const p = W(-6.8 + Math.random(), side * (1.9 + Math.random() * 0.3));
+        this.foam.spawn(p.x, p.z, 1.4 + sp * 0.18, 5 + sp * 0.4);
+        const q = W(2 + Math.random() * 3, side * 2.2);
+        this.foam.spawn(q.x, q.z, 1.2 + sp * 0.1, 4);
+      }
+      const s = W(6.2, (Math.random() - 0.5) * 1.6);
+      this.foam.spawn(s.x, s.z, 2.4 + sp * 0.2, 7 + sp * 0.5);
+      if (sp > 3 && Math.random() < 0.5) {
+        const b = W(-8.8, (Math.random() - 0.5) * 1.2);
+        b.y = waterHeight(b.x, b.z, t) + 0.3;
+        this.drops.emit(b, f.clone().multiplyScalar(sp * 0.6).add(new THREE.Vector3(0, 2 + sp * 0.2, 0)), 6, 1.6, 0.09, 0.9);
+      }
+    }
+    // sızıntı fıskiyeleri
+    for (const h of S.openHoles()) {
+      if (Math.random() < 0.6) {
+        const p = S.root.localToWorld(h.local.clone().add(new THREE.Vector3(0, 0.05, 0)));
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(S.root.quaternion).multiplyScalar(2.4 + Math.random()).add(S.velocity);
+        this.drops.emit(p, up, 3, 0.8, 0.06, 0.6);
+      }
+    }
+    // dalgaya çarpan oyuncu / yüzme köpüğü
+    const P = this.player;
+    if (P.inWater && P.moving && Math.random() < 0.25) this.foam.spawn(P.p.x, P.p.z, 0.5, 2);
+    this.foam.update(dt, t);
+    this.drops.update(dt);
+  }
+
+  hud(dt, tgt, ringP) {
+    const S = this.ship, P = this.player;
+    const pr = $('#prompt');
+    const txt = tgt?.text || '';
+    if (pr._t !== txt) { pr.innerHTML = txt; pr._t = txt; }
+    $('#ring circle').style.strokeDashoffset = 126 * (1 - Math.min(1, ringP));
+    const heading = (((-P.worldYaw(S) * 180) / Math.PI) % 360 + 360) % 360;
+    this.compass(heading);
+    $('#spd').textContent = `${(Math.abs(S.speed) * 1.944).toFixed(1)} knot`;
+    const windRel = ((Math.atan2(this.wind.dir.x, -this.wind.dir.z) * 180) / Math.PI - heading + 720) % 360;
+    $('#windarrow').style.transform = `rotate(${windRel - 90}deg)`;
+    $('#wnd').textContent = `${Math.round(this.wind.strength * 18)} knot`;
+    $('#sm i').style.width = `${S.sails.main * 100}%`;
+    $('#sf i').style.width = `${S.sails.fore * 100}%`;
+    $('#anc').textContent = S.anchorDown ? 'Aşağıda' : 'Yukarıda';
+    $('#flood i').style.width = `${S.flood * 100}%`;
+    $('#holes').textContent = S.openHoles().length;
+    $('#hud').classList.toggle('wide', P.wideHelm());
+    const rud = $('#rudder');
+    rud.style.display = P.locked === 'wheel' ? 'block' : 'none';
+    if (P.locked === 'wheel') rud.querySelector('i').style.left = `${50 + S.wheel * 46}%`;
+    const held = $('#held');
+    held.style.display = P.held ? 'block' : 'none';
+    if (P.held) held.textContent = P.held === 'loot' ? `${P.heldItem.def.name} (${P.heldItem.def.value})  ·  Q bırak` : P.held === 'bucket' ? (P.bucketFull ? 'Kova (dolu)  ·  Q bırak' : 'Kova  ·  Q bırak') : 'Tahta  ·  Q bırak';
+    if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) $('#toast').style.opacity = 0; }
+  }
+
+  compass(h) {
+    const strip = $('#compass .strip');
+    if (!strip._built) {
+      const names = { 0: 'K', 45: 'KD', 90: 'D', 135: 'GD', 180: 'G', 225: 'GB', 270: 'B', 315: 'KB' };
+      let s = '';
+      for (let r = 0; r < 3; r++) for (let d = 0; d < 360; d += 15) s += `<span>${names[d] || '·'}</span>`;
+      strip.innerHTML = s; strip._built = true;
+    }
+    const w = strip.parentElement.clientWidth;
+    strip.style.transform = `translateX(${w / 2 - (360 + h) / 15 * 30 - 15}px)`;
+  }
+
+  render() {
+    const r = this.renderer;
+    if (this.composer) {
+      this.vmPass.enabled = this.playing || TEST;
+      this.composer.render();
+      return;
+    }
+    r.clear();
+    r.render(this.scene, this.camera);
+    if (this.playing || TEST) {
+      r.clearDepth();
+      r.render(this.vmScene, this.vmCam);
+    }
+  }
+
+  loop() {
+    let last = performance.now();
+    const frame = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      this.step(dt);
+      this.render();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+}
+
+// ---------- başlat ----------
+(async () => {
+  try {
+    const A = await loadAll((p) => { $('#bar i').style.width = `${Math.round(p * 100)}%`; $('#loadtxt').textContent = `Gemi yükleniyor… %${Math.round(p * 100)}`; });
+    const game = new Game(A);
+    window.HARAC = game;
+    $('#load').style.display = 'none';
+    // karakter seçimi
+    const box = $('#chars');
+    box.innerHTML = CHARS.map((c, i) => `<button data-i="${i}" aria-pressed="${i === 0}">${c.name}<small>${c.note}</small></button>`).join('');
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      for (const x of box.children) x.setAttribute('aria-pressed', x === b);
+      game.setCharacter(+b.dataset.i);
+    });
+    $('#start').addEventListener('click', () => game.start('sail'));
+    $('#fight').addEventListener('click', () => game.start('combat'));
+    game.ship.place(0, 0);
+    if (TEST) { game.playing = true; $('#hud').style.display = 'block'; }
+    else { game.showMenu(); game.loop(); }
+  } catch (err) {
+    console.error(err);
+    $('#loadtxt').textContent = 'Yükleme hatası: ' + err.message;
+  }
+})();
