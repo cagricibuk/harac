@@ -251,12 +251,19 @@ export class Net {
   async enableMic() {
     if (this.mic) { this.setMuted(!this.muted); return; }
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Bu tarayıcı mikrofona izin vermiyor');
-    this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    this.rawMic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    this.mic = this.rawMic;
     this.G.sfx.init();
     const ctx = this.G.sfx.ctx;
     if (ctx) {
+      // giden ses seviyesi ayarı: mikrofon → kazanç → karşıya giden akış
+      this.micGain = ctx.createGain(); this.micGain.gain.value = this.micLevel ?? 1;
+      const dest = ctx.createMediaStreamDestination();
+      ctx.createMediaStreamSource(this.rawMic).connect(this.micGain);
+      this.micGain.connect(dest);
+      this.mic = dest.stream;
       this.micAn = ctx.createAnalyser(); this.micAn.fftSize = 512;
-      ctx.createMediaStreamSource(this.mic).connect(this.micAn);
+      this.micGain.connect(this.micAn);
       this.micBuf = new Float32Array(this.micAn.fftSize);
     }
     if (this.room) this.room.addStream(this.mic);
@@ -264,8 +271,9 @@ export class Net {
   }
   setMuted(m) {
     this.muted = m;
-    if (this.mic) for (const t of this.mic.getAudioTracks()) t.enabled = !m;
+    if (this.rawMic) for (const t of this.rawMic.getAudioTracks()) t.enabled = !m;
   }
+  setMicGain(v) { this.micLevel = v; if (this.micGain) this.micGain.gain.setTargetAtTime(v, this.G.sfx.ctx.currentTime, 0.05); }
   talkLevel() {
     if (!this.micAn || this.muted) return 0;
     this.micAn.getFloatTimeDomainData(this.micBuf);
@@ -284,7 +292,7 @@ export class Net {
     const pan = ctx.createPanner();
     Object.assign(pan, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 2.5, maxDistance: 60, rolloffFactor: 1.15 });
     const g = ctx.createGain(); g.gain.value = 1;
-    src.connect(an); src.connect(lp); lp.connect(pan); pan.connect(g); g.connect(ctx.destination);
+    src.connect(an); src.connect(lp); lp.connect(pan); pan.connect(g); g.connect(sfx.bus('voice'));
     this.voice.set(id, { el, src, an, lp, pan, g, buf: new Float32Array(512) });
   }
   detachVoice(id) {
@@ -311,7 +319,7 @@ export class Net {
       // uzakta tamamen kaybolur; su altı boğuk
       const d = hp.distanceTo(cam.position);
       const fade = d < 35 ? 1 : Math.max(0, 1 - (d - 35) / 15);
-      v.g.gain.setTargetAtTime(fade, t, 0.1);
+      v.g.gain.setTargetAtTime(fade * (this.G.settings?.peerVol(r.name) ?? 1), t, 0.1);
       v.lp.frequency.setTargetAtTime(meUnder || r.inWater ? 700 : 18000, t, 0.1);
       v.an.getFloatTimeDomainData(v.buf);
       let s = 0; for (const x of v.buf) s += x * x;

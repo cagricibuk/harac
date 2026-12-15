@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HARAÇ — v0.5</title>
+<title>HARAÇ</title>
 <meta name="claude:search" content="HARAÇ, Sea of Thieves benzeri birinci şahıs korsan gemisi prototipi. Dalgalı denizde gemiyi sürüyor, yelkenleri açıp topluyor, çapayı kaldırıyor, kayaya çarpınca açılan delikleri tahtayla yamıyor ve kovayla su boşaltıyorsun. Low-poly çizgi film görünümlü bir tarayıcı oyunu, co-op friendslop oyununun ilk denizcilik sürümü.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Nunito:wght@600;800;900&display=swap">
@@ -41,7 +41,33 @@ h1{font:400 clamp(64px,12vw,140px)/0.9 'Pirata One',serif;color:var(--gold);text
 #start:active{transform:translateY(3px);box-shadow:0 2px 0 #a06a12}
 .btns{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 #fight{font:400 26px 'Pirata One';background:#ffffff14;color:var(--ink);border:2px solid #ffffff55;border-radius:14px;padding:10px 22px;cursor:pointer}
-#fight:hover{border-color:var(--gold)}
+#fight:hover,#settingsBtn:hover{border-color:var(--gold)}
+#settingsBtn{font:400 26px 'Pirata One';background:#ffffff14;color:var(--ink);border:2px solid #ffffff55;border-radius:14px;padding:10px 22px;cursor:pointer}
+#pause{display:none;z-index:20;background:#05161cb3;backdrop-filter:blur(3px)}
+#pause .pbox{width:min(560px,92vw);max-height:92vh;overflow-y:auto;background:#0b2a33f2;border:2px solid #ffffff22;border-radius:18px;padding:22px 26px;box-shadow:0 20px 60px #000a}
+#pause .ptitle{font-size:56px;text-align:center}
+#pause .pnote{text-align:center;font-size:13px;opacity:.75;min-height:4px;margin:4px 0 8px}
+.ptabs{display:flex;gap:6px;margin:6px 0 14px;border-bottom:2px solid #ffffff18}
+.ptabs button{font:800 15px Nunito;color:var(--ink);background:none;border:0;border-bottom:3px solid transparent;padding:8px 14px;cursor:pointer;opacity:.7;margin-bottom:-2px;min-height:44px}
+.ptabs button[aria-selected=true]{opacity:1;border-color:var(--gold);color:var(--gold)}
+.prow,.ppeer{display:grid;grid-template-columns:1fr 160px 48px;gap:12px;align-items:center;padding:7px 0;font-size:15px}
+.prow output,.ppeer output{text-align:right;font-variant-numeric:tabular-nums;opacity:.85}
+.ppeer .pname small{opacity:.6}
+input[type=range]{accent-color:var(--gold);width:100%;height:28px;cursor:pointer}
+.pcheck{display:flex;gap:10px;align-items:center;padding:10px 0;font-size:15px;cursor:pointer}
+.pcheck input{width:20px;height:20px;accent-color:var(--gold)}
+.pmic{display:grid;grid-template-columns:1fr 160px auto;gap:12px;align-items:center;padding:4px 0 10px;font-size:13px;opacity:.95}
+.pmeter{height:8px;border-radius:5px;background:#ffffff1c;overflow:hidden}
+.pmeter i{display:block;height:100%;width:0;background:#7ee08a;transition:width .08s}
+.phint{font-size:13px;opacity:.7;margin:8px 0}
+.pkeys{margin-top:14px}
+.proom{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pcode{font:400 40px 'Pirata One';color:var(--gold);letter-spacing:4px}
+#pause button:not(.ptabs button){font:800 15px Nunito;color:var(--ink);background:#ffffff14;border:2px solid #ffffff40;border-radius:10px;padding:9px 16px;cursor:pointer;min-height:44px}
+#pause button:not(.ptabs button):hover{border-color:var(--gold)}
+#pause .pbtns button.gold{background:var(--gold);color:#3a1d05;border-color:var(--gold);font:400 26px 'Pirata One';padding:6px 26px}
+#pause .pbtns button.danger{border-color:#ff5a4f88}
+.pbtns{display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap}
 .keys{margin-top:26px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;opacity:.9}
 kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-bottom-width:3px;border-radius:6px;padding:2px 7px;white-space:nowrap}
 .ver{margin-top:20px;font-size:12px;opacity:.55}
@@ -63,7 +89,7 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
   <p class="tag">Tefeci Mako'ya borcun var. Gün batana kadar 300 altın bul, yoksa iskeleden yürürsün.</p>
   <h2>KAPTANINI SEÇ</h2>
   <div class="chars" id="chars"></div>
-  <div class="btns"><button id="start">Denize aç</button><button id="fight">Dövüş testi</button></div>
+  <div class="btns"><button id="start">Denize aç</button><button id="fight">Dövüş testi</button><button id="settingsBtn">Ayarlar</button></div>
   <h2 class="mph">ÇOK OYUNCULU · DENEME</h2>
   <div class="mp">
     <input id="mpName" maxlength="14" placeholder="Adın" autocomplete="off">
@@ -84,9 +110,9 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
     <span><kbd>G</kbd></span><span>Test: güverteye delik aç</span>
     <span><kbd>Fare</kbd></span><span>Dövüş testinde: sol tık saldır, sağ tık blok / nişan</span>
     <span><kbd>T</kbd></span><span>Mikrofonu sessize al / aç</span>
-    <span><kbd>Esc</kbd></span><span>Menü</span>
+    <span><kbd>Esc</kbd></span><span>Duraklat: ses, kontroller, oda</span>
   </div>
-  <div class="ver">v0.6 tam çok oyunculu prototip · sesler geçici</div>
+  <div class="ver">v0.7 tam çok oyunculu prototip · sesler geçici</div>
 </div></div>
 
 <style>

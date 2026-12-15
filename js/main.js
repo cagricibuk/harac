@@ -14,6 +14,7 @@ import { Foam, Drops } from './fx.js';
 import { Combat } from './combat.js';
 import { Quest, seedFrom } from './quest.js';
 import { Net } from './net.js';
+import { Settings } from './settings.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 const $ = (s) => document.querySelector(s);
@@ -179,6 +180,8 @@ class Game {
     this.combat.attach(this.player);
     this.quest = new Quest(this, A);
     this.net = new Net(this);
+    this.settings = new Settings(this);
+    this.settings.apply();
     this.makoMarker = this.markerSprite(this.quest.mako.position.clone().add(new THREE.Vector3(0, 3.1, 0)));
     this.scene.add(this.makoMarker);
     this.bindInput();
@@ -254,7 +257,10 @@ class Game {
     addEventListener('mousemove', (e) => {
       const locked = document.pointerLockElement === this.renderer.domElement;
       // kilit alınamazsa basılı tutup sürükleyerek bak
-      if (locked || (this.playing && (e.buttons & 1))) { I.mx += e.movementX; I.my += e.movementY; }
+      if (locked || (this.playing && (e.buttons & 1))) {
+        const k = this.settings.sensMul;
+        I.mx += e.movementX * k; I.my += e.movementY * k * (this.settings.v.invertY ? -1 : 1);
+      }
     });
     this.renderer.domElement.addEventListener('click', () => { if (this.playing && !document.pointerLockElement) this.lock(); });
     addEventListener('mousedown', (e) => {
@@ -270,13 +276,35 @@ class Game {
     addEventListener('wheel', (e) => { if (this.playing) I.wheel = Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement) this.hadLock = true;
-      else if (this.hadLock && this.playing && !TEST) { this.hadLock = false; this.showMenu(); }
+      else if (this.hadLock && this.playing && !TEST) { this.hadLock = false; this.openPause(); }
     });
-    addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.playing && !document.pointerLockElement) this.showMenu(); });
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape') return;
+      if (this.settings.isOpen) { if (this.settings.fromMenu) this.settings.close(); else if (performance.now() - this.pauseT > 300) this.closePause(); }
+      else if (this.playing && !document.pointerLockElement) this.openPause();
+    });
   }
   lock() { try { const p = this.renderer.domElement.requestPointerLock(); p?.catch?.(() => {}); } catch { /* yok */ } }
 
+  // Esc menüsü: tek başına oynarken oyun durur, çok oyunculuda arkada akar
+  openPause() {
+    this.playing = false; this.paused = true; this.pauseT = performance.now();
+    if (document.pointerLockElement) { this.hadLock = false; document.exitPointerLock(); }
+    Object.assign(this.input, { f: 0, b: 0, l: 0, r: 0, run: false, e: false, jump: false, lmb: false, rmb: false, mx: 0, my: 0 });
+    $('#hud').style.display = 'block';
+    this.settings.open(false);
+  }
+  closePause(toMenu = false) {
+    this.settings.close();
+    if (this.settings.fromMenu) return;
+    this.paused = false;
+    if (toMenu) { this.showMenu(); return; }
+    this.playing = true;
+    this.lock();
+  }
   showMenu() {
+    this.paused = false;
+    if (document.pointerLockElement) { this.hadLock = false; document.exitPointerLock(); }
     this.playing = false;
     Object.assign(this.input, { f: 0, b: 0, l: 0, r: 0, run: false, e: false, jump: false, lmb: false, rmb: false });
     $('#menu').style.display = 'grid'; $('#hud').style.display = 'none';
@@ -298,7 +326,7 @@ class Game {
       if (P.held === 'loot') this.quest.drop();
       if (P.mode === 'world') P.toShip(this.ship, SHIP.spawn.clone());
       P.p.copy(SHIP.spawn); P.v.set(0, 0, 0); P.yaw = Math.PI / 2;
-      this.camera.fov = 72; this.camera.updateProjectionMatrix();
+      this.camera.fov = this.settings.v.fov; this.camera.updateProjectionMatrix();
     }
     this.mode = mode;
     const sail = mode === 'sail';
@@ -451,8 +479,9 @@ class Game {
     if (!I.e) this.hold = { target: null, st: {} };
     if (['grab', 'scoop', 'throw'].includes(P.activity.kind) && P.activity.t > 0.8) P.activity = { kind: 'idle', t: 0 };
 
-    if (this.combat && this.playing) this.combat.update(dt, t, I);
-    if (this.mode === 'sail' && this.quest && this.playing) this.quest.update(dt, t);
+    const live = this.playing || this.paused;
+    if (this.combat && live) this.combat.update(dt, t, I);
+    if (this.mode === 'sail' && this.quest && live) this.quest.update(dt, t);
     this.net.update(dt);
     P.update(dt, t, I, S, this.world, this.events);
     if (P.inWater && P.mode === 'world' && (P.held === 'bucket' || P.held === 'plank')) this.dropItem();
@@ -469,7 +498,7 @@ class Game {
       this.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s));
     }
     if (this.combat?.dead > 0) { this.camera.position.y -= 0.9; this.camera.rotateZ(0.5); }
-    if (!this.playing && !TEST) this.menuCamera(t);
+    if (!this.playing && !this.paused && !TEST) this.menuCamera(t);
     this.camera.updateMatrixWorld(true);
     this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
     P.updateHands(dt, t, this.camera, S);
@@ -723,13 +752,13 @@ class Game {
   render() {
     const r = this.renderer;
     if (this.composer) {
-      this.vmPass.enabled = this.playing || TEST;
+      this.vmPass.enabled = this.playing || this.paused || TEST;
       this.composer.render();
       return;
     }
     r.clear();
     r.render(this.scene, this.camera);
-    if (this.playing || TEST) {
+    if (this.playing || this.paused || TEST) {
       r.clearDepth();
       r.render(this.vmScene, this.vmCam);
     }
@@ -739,7 +768,8 @@ class Game {
     let last = performance.now();
     const frame = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      this.step(dt);
+      // tek başına duraklatınca dünya donar; çok oyunculuda akmaya devam eder
+      if (!this.paused || this.net.active) this.step(dt);
       this.render();
       requestAnimationFrame(frame);
     };
@@ -763,6 +793,7 @@ class Game {
       game.setCharacter(+b.dataset.i);
     });
     $('#start').addEventListener('click', () => game.start('sail'));
+    $('#settingsBtn').addEventListener('click', () => game.settings.open(true));
     // çok oyunculu lobi
     const st = (t) => { $('#mpStatus').textContent = t; };
     game.net.onStatus = st;

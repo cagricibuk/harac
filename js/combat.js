@@ -278,7 +278,8 @@ export class Combat {
     this.roll += this.rollV * dt;
     Pl.camRoll = this.roll;
     this.fovKick *= Math.exp(-dt * 10);
-    const fovT = (this.weapon === 'pistol' && this.aim > 0.5 ? 58 : 72) + this.fovKick + (this.dodgeT > 0 ? 4 : 0);
+    const base = G.settings?.v.fov ?? 72;
+    const fovT = (this.weapon === 'pistol' && this.aim > 0.5 ? base - 14 : base) + this.fovKick + (this.dodgeT > 0 ? 4 : 0);
     cam.fov += (fovT - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix();
 
     // jeton dağıtımı ve düşmanlar (çok oyunculuda yalnızca kaptan hesaplar, diğerleri kukla gösterir)

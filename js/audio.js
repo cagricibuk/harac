@@ -1,12 +1,36 @@
 // Geçici sesler: hepsi WebAudio ile koddan üretiliyor (gerçek sesler gelince değiştirilecek)
+// ses kanalları: her sesi bir kanala bağla, kanalların seviyesi ayarlardan gelir
+const CATS = {
+  ambient: ['splash'],
+  ship: ['step', 'creak', 'knock', 'scoop', 'throwWater', 'sail', 'tick', 'chain', 'crash', 'pickup', 'drop', 'fixDone', 'bell', 'dig', 'heavy'],
+  combat: ['swoosh', 'charge', 'draw', 'hitBone', 'hitFlesh', 'gunshot', 'reloadClick', 'dryClick', 'clang', 'parry', 'hurt', 'enemyDie', 'growl', 'dodge', 'glint', 'taunt', 'slam', 'poof', 'thud', 'rise'],
+  ui: ['sinkJingle', 'coin', 'eat', 'sell', 'mako'],
+};
 export class Sfx {
-  constructor() { this.ctx = null; this.enabled = true; }
+  constructor() {
+    this.ctx = null; this.enabled = true; this.out = null;
+    this.vol = { master: 0.8, ambient: 1, ship: 1, combat: 1, ui: 1, voice: 1 };
+    for (const [cat, names] of Object.entries(CATS)) for (const n of names) {
+      const f = this[n]; if (!f) continue;
+      this[n] = (...a) => { const prev = this.out; this.out = cat; try { return f.apply(this, a); } finally { this.out = prev; } };
+    }
+  }
+  bus(cat) { return this.buses?.[cat || this.out || 'ship'] || this.master; }
+  setVolumes(v) {
+    Object.assign(this.vol, v);
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(0.875 * this.vol.master, t, 0.05);
+    for (const [k, g] of Object.entries(this.buses)) g.gain.setTargetAtTime(this.vol[k] ?? 1, t, 0.05);
+  }
   init() {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = this.ctx = new AC();
-    this.master = ctx.createGain(); this.master.gain.value = 0.7; this.master.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.gain.value = 0.875 * this.vol.master; this.master.connect(ctx.destination);
+    this.buses = {};
+    for (const k of ['ambient', 'ship', 'combat', 'ui', 'voice']) { const g = ctx.createGain(); g.gain.value = this.vol[k]; g.connect(this.master); this.buses[k] = g; }
     // gürültü tamponları
     const len = ctx.sampleRate * 3;
     this.white = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -34,7 +58,7 @@ export class Sfx {
     src.playbackRate.value = 0.9 + Math.random() * 0.2;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain(); g.gain.value = gain;
-    src.connect(f); f.connect(g); g.connect(this.master); src.start();
+    src.connect(f); f.connect(g); g.connect(this.buses.ambient); src.start();
     return { src, filter: f, gain: g };
   }
   set(node, v, k = 0.15) { if (this.ctx) node.gain.gain.setTargetAtTime(v, this.ctx.currentTime, k); }
@@ -52,7 +76,7 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(this.master);
+    s.connect(f); f.connect(g); g.connect(this.bus());
     s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
   }
   tone({ freq = 220, f1 = null, dur = 0.2, type = 'sine', gain = 0.3, delay = 0, attack = 0.005 } = {}) {
@@ -65,7 +89,7 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+    o.connect(g); g.connect(this.bus()); o.start(t); o.stop(t + dur + 0.05);
   }
 
   step(surface) {
