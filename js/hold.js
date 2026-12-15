@@ -107,8 +107,7 @@ export class Hold {
     this.water.position.y = HOLD.floor + 0.03 + lvl * (HOLD.ceil - HOLD.floor - 0.3);
     // harita masası yalnızca içerideyken güncellenir
     const inHold = P.mode === 'ship' && this.inside(P.p);
-    this.lamp.visible = inHold || G.net?.active;
-    this.lamp.intensity = 5.5 + Math.sin(G.t * 7) * 0.3 + Math.sin(G.t * 13) * 0.2;
+    this.lamp.intensity = inHold ? 5.5 + Math.sin(G.t * 7) * 0.3 + Math.sin(G.t * 13) * 0.2 : 0;
     if (inHold) { this.mapT -= dt; if (this.mapT <= 0) { this.mapT = 0.5; G.quest.drawMap(this.mapCv); this.mapTex.needsUpdate = true; } }
   }
 }

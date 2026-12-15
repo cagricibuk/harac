@@ -90,10 +90,14 @@ export class Casino {
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.05, 16), hat.material); brim.position.y = 1.93; g.add(brim);
     const bow = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.06), new THREE.MeshStandardMaterial({ color: '#c0261d' })); bow.position.set(0, 0.5, 0.62); g.add(bow);
     // 8 kol: küre zincirleri (eğri boyunca yerleşir)
+    // 8 kol × 14 parça tek çizimde (instancing)
+    this.armMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), skin, 8 * 14);
+    this.armMesh.castShadow = true; this.armMesh.frustumCulled = false; g.add(this.armMesh);
+    this._m = new THREE.Matrix4(); this._s = new THREE.Vector3(); this._q = new THREE.Quaternion();
     this.arms = [];
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2, segs = [];
-      for (let k = 0; k < 14; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.15 * (1 - k / 16) + 0.03, 8, 6), skin); g.add(m); segs.push(m); }
+      for (let k = 0; k < 14; k++) segs.push({ i: i * 14 + k, r: 0.15 * (1 - k / 16) + 0.03 });
       this.arms.push({ a, segs, base: V(Math.sin(a) * 0.5, 0.6, Math.cos(a) * 0.45), reach: null, ext: 0 });
     }
     return g;
@@ -101,11 +105,13 @@ export class Casino {
   // kol eğrisi: taban → yukarı kavis → uç
   layArm(arm, tip, t) {
     const b = arm.base, mid = b.clone().lerp(tip, 0.5).add(V(0, 0.5 + 0.2 * Math.sin(t * 2 + arm.a), 0));
-    arm.segs.forEach((m, k) => {
+    arm.segs.forEach((sg, k) => {
       const u = k / (arm.segs.length - 1);
       const p = b.clone().multiplyScalar((1 - u) ** 2).addScaledVector(mid, 2 * u * (1 - u)).addScaledVector(tip, u * u);
-      m.position.copy(p);
+      this._m.compose(p, this._q, this._s.setScalar(sg.r));
+      this.armMesh.setMatrixAt(sg.i, this._m);
     });
+    this.armMesh.instanceMatrix.needsUpdate = true;
   }
   // masa-lokal yuvalar
   seatSlot(i, n) { const a = this.seatAng[i]; return V(Math.sin(a) * 1.55, 1.01, Math.cos(a) * 1.55).add(V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar((n - 1) * 0.2)); }

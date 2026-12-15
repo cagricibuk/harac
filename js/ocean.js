@@ -50,7 +50,7 @@ const glslWaves = () => sea.waves.map((w, i) =>
 
 export function createWater(islands) {
   // Merkezde sık, uzakta seyrek ızgara
-  const N = 360, R = 1400;
+  const N = 220, R = 1400;
   const pos = new Float32Array((N + 1) * (N + 1) * 3);
   const map = (u) => R * (0.08 * u + 0.92 * u * u * u);
   const SNAP = map(2 / N) * 3; // merkezdeki ızgara aralığının 3 katı
@@ -240,20 +240,28 @@ export function createClouds(rng) {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c9dcec', emissiveIntensity: 0.45, flatShading: true, fog: false });
   const ball = new THREE.IcosahedronGeometry(1, 1);
+  // bütün bulut topları tek çizimde (instancing)
+  const mats = [];
+  const c = new THREE.Object3D(), m = new THREE.Object3D();
+  c.add(m);
   for (let i = 0; i < 22; i++) {
-    const c = new THREE.Group();
     const n = 4 + Math.floor(rng() * 5);
+    const pieces = [];
     for (let j = 0; j < n; j++) {
-      const m = new THREE.Mesh(ball, mat);
       const s = 14 + rng() * 22;
-      m.scale.set(s * 1.3, s * 0.75, s);
-      m.position.set((j - n / 2) * 18 + rng() * 10, rng() * 8, rng() * 14);
-      c.add(m);
+      pieces.push([s, (j - n / 2) * 18 + rng() * 10, rng() * 8, rng() * 14]);
     }
     const a = rng() * Math.PI * 2, d = 700 + rng() * 1300;
     c.position.set(Math.cos(a) * d, 140 + rng() * 160, Math.sin(a) * d);
     c.rotation.y = rng() * Math.PI;
-    g.add(c);
+    for (const [s, x, y, z] of pieces) {
+      m.scale.set(s * 1.3, s * 0.75, s); m.position.set(x, y, z);
+      c.updateMatrixWorld(true); mats.push(m.matrixWorld.clone());
+    }
   }
+  const im = new THREE.InstancedMesh(ball, mat, mats.length);
+  mats.forEach((x, i) => im.setMatrixAt(i, x));
+  im.frustumCulled = false;
+  g.add(im);
   return g;
 }

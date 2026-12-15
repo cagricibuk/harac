@@ -98,7 +98,14 @@ export function buildWorld(scene, A, rng) {
   scene.add(group);
 
   const place = (name, x, z, { y = null, rot = rng() * Math.PI * 2, scale = 1, col = 0, onIsland = null } = {}) => {
-    const o = A.clone(name);
+    let o = A.clone(name);
+    // uzakta sadeleştirilmiş model (aynı görünüm, çok daha az üçgen)
+    if (A.models[name + '_LOD']) {
+      const lod = new THREE.LOD();
+      lod.addLevel(o, 0);
+      lod.addLevel(A.clone(name + '_LOD'), (name.includes('Cliff') ? 45 : 35) + 10 * scale);
+      o = lod;
+    }
     const gy = y ?? (onIsland ? onIsland.heightAt(x, z) : 0);
     o.position.set(x, gy, z);
     o.rotation.y = rot;
@@ -111,7 +118,7 @@ export function buildWorld(scene, A, rng) {
   const addIsland = (x, z, r, top, sink) => {
     const isl = new Island(x, z, r, top, sink);
     islands.push(isl);
-    group.add(isl.buildMesh());
+    const im = isl.buildMesh(); im.userData.island = true; group.add(im);
     shipColliders.push({ x, z, r: isl.hullR, island: isl });
     return isl;
   };

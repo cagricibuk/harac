@@ -38,6 +38,7 @@ const FILES = ['Ship_Large', 'Characters_Henry', 'Characters_Anne', 'Characters_
 
 const BUNDLE_BYTES = 8869617;
 const COMBAT_BYTES = 5100550;
+const LOD_FILES = ['Environment_Cliff1_LOD', 'Environment_Cliff2_LOD', 'Environment_Cliff3_LOD', 'Environment_Cliff4_LOD', 'Environment_PalmTree_1_LOD', 'Environment_PalmTree_2_LOD', 'Environment_PalmTree_3_LOD'];
 const COMBAT_FILES = ['Characters_Skeleton', 'Characters_Skeleton_Headless', 'Characters_Sharky', 'Characters_Mako', 'Weapon_Cutlass', 'Weapon_Pistol', 'Prop_Coins', 'UI_ChickenLeg'];
 
 // deniz savaşı modelleri (yalnızca GitHub Pages sürümünde ayrı .glb olarak)
@@ -77,7 +78,7 @@ async function loadAll(onProgress) {
   try { const r = await fetch('assets/manifest.json'); if (r.ok) manifest = await r.json(); } catch { /* paket modu */ }
   if (manifest) {
     const loader = new GLTFLoader();
-    const names = [...FILES, ...COMBAT_FILES, ...SEA_FILES];
+    const names = [...FILES, ...COMBAT_FILES, ...SEA_FILES, ...LOD_FILES];
     let n = 0;
     await Promise.all(names.map(async (f) => {
       const g = await loader.loadAsync(`assets/${f}.glb`);
@@ -98,6 +99,7 @@ async function loadAll(onProgress) {
   };
 }
 
+import { Perf } from './perf.js';
 import { CHARS } from './chars.js';
 
 const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sc = new THREE.Vector3();
@@ -197,6 +199,8 @@ class Game {
     this.drunk = 0;
     this.ambar = new Hold(this, A);
     this.net = new Net(this);
+    this.perf = new Perf(this);
+    this.perf.collectCull();
     this.settings = new Settings(this);
     this.settings.apply();
     this.makoMarker = this.markerSprite(this.quest.mako.position.clone().add(new THREE.Vector3(0, 3.1, 0)));
@@ -372,6 +376,8 @@ class Game {
     if (mode !== this.mode || !this.started) this.setMode(mode);
     this.started = true;
     this.playing = true;
+    // gölgelendiricileri arkada önceden derle (ilk karşılaşmalarda takılma olmasın)
+    if (!this._warm) { this._warm = true; try { this.renderer.compileAsync?.(this.scene, this.camera)?.catch?.(() => {}); } catch { /* yok */ } }
     $('#menu').style.display = 'none'; $('#hud').style.display = 'block';
     this.lock();
   }
@@ -975,6 +981,8 @@ class Game {
 
   render() {
     const r = this.renderer;
+    r.info.autoReset = false; r.info.reset();
+    this.perf?.update(Math.min(0.1, (performance.now() - (this._pt || performance.now())) / 1000)); this._pt = performance.now();
     if (this.composer) {
       this.vmPass.enabled = this.playing || this.paused || TEST;
       this.composer.render();

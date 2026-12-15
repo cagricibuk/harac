@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 
 const DEF = {
   master: 80, ambient: 100, ship: 100, combat: 100, ui: 100, voice: 100, mic: 100,
-  sens: 50, fov: 72, invertY: false, peers: {},
+  sens: 50, fov: 72, invertY: false, gfx: 1, fps: false, peers: {},
 };
 const AUDIO = [
   ['master', 'Ana ses', 100],
@@ -34,6 +34,8 @@ export class Settings {
     const G = this.G, v = this.v;
     G.sfx.setVolumes?.({ master: v.master / 100, ambient: v.ambient / 100, ship: v.ship / 100, combat: v.combat / 100, ui: v.ui / 100, voice: v.voice / 100 });
     G.net?.setMicGain?.(v.mic / 100);
+    if (G.perf && G.perf.q !== v.gfx) G.perf.setQuality(v.gfx);
+    G.perf?.showFps(v.fps);
   }
 
   // ---- arayüz ----
@@ -47,10 +49,12 @@ export class Settings {
         <div class="ptabs" role="tablist">
           <button data-tab="ses" role="tab">Ses</button>
           <button data-tab="kontrol" role="tab">Kontroller</button>
+          <button data-tab="grafik" role="tab">Grafik</button>
           <button data-tab="oda" role="tab">Oda</button>
         </div>
         <div class="ppane" data-pane="ses"></div>
         <div class="ppane" data-pane="kontrol"></div>
+        <div class="ppane" data-pane="grafik"></div>
         <div class="ppane" data-pane="oda"></div>
         <div class="pbtns">
           <button id="presume" class="gold">Devam et</button>
@@ -112,6 +116,16 @@ export class Settings {
     sens.addEventListener('input', () => { sens.nextElementSibling.textContent = sens.value; this.set('sens', +sens.value); });
     fov.addEventListener('input', () => { fov.nextElementSibling.textContent = fov.value + '°'; this.set('fov', +fov.value); });
     $('#pinv', ko).addEventListener('change', (e) => this.set('invertY', e.target.checked));
+
+    // grafik
+    const gr = $('[data-pane=grafik]', root);
+    const Q = [['Düşük', 'Düşük çözünürlük, parlama yok, yakın görüş. Zayıf laptoplar için.'], ['Orta', 'Önerilen. Normal çözünürlük, parlama açık.'], ['Yüksek', 'Keskin ekran (yüksek DPI), uzak görüş.']];
+    gr.innerHTML = `<div class="pq">${Q.map(([n], i) => `<button data-q="${i}">${n}</button>`).join('')}</div><p class="phint" id="pqnote"></p>
+      <label class="pcheck"><input id="pfps" type="checkbox" ${this.v.fps ? 'checked' : ''}> FPS sayacını göster</label>`;
+    const mark = () => { gr.querySelectorAll('[data-q]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.q === this.v.gfx)); $('#pqnote', gr).textContent = Q[this.v.gfx][1]; };
+    gr.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { this.set('gfx', +b.dataset.q); mark(); }));
+    $('#pfps', gr).addEventListener('change', (e) => this.set('fps', e.target.checked));
+    mark();
 
     this.show('ses');
   }
