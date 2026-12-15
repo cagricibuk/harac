@@ -12,7 +12,7 @@ import { Player } from './player.js';
 import { Sfx } from './audio.js';
 import { Foam, Drops } from './fx.js';
 import { Combat } from './combat.js';
-import { Quest } from './quest.js';
+import { Quest, seedFrom } from './quest.js';
 import { Net } from './net.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
@@ -452,7 +452,7 @@ class Game {
     if (['grab', 'scoop', 'throw'].includes(P.activity.kind) && P.activity.t > 0.8) P.activity = { kind: 'idle', t: 0 };
 
     if (this.combat && this.playing) this.combat.update(dt, t, I);
-    if (this.mode === 'sail' && this.quest && this.playing && !this.net.client) this.quest.update(dt, t);
+    if (this.mode === 'sail' && this.quest && this.playing) this.quest.update(dt, t);
     this.net.update(dt);
     P.update(dt, t, I, S, this.world, this.events);
     if (P.inWater && P.mode === 'world' && (P.held === 'bucket' || P.held === 'plank')) this.dropItem();
@@ -519,6 +519,16 @@ class Game {
     return this._mtex;
   }
 
+  // aynı odadaki herkes aynı haritayı kursun
+  rebuildQuest(code) {
+    const seed = seedFrom(code);
+    if (this.quest.seed === seed) return;
+    this.quest.dispose();
+    this.combat.clear();
+    for (const l of this.combat.loot) l.obj.removeFromParent();
+    this.combat.loot = [];
+    this.quest = new Quest(this, this.A, seed);
+  }
   respawnOnShip() {
     const P = this.player;
     if (P.held === 'loot') this.quest.drop(); else if (P.held) this.dropItem();
@@ -688,10 +698,6 @@ class Game {
       const txt = `Oda <b>${this.net.code}</b> · ${this.net.peerCount() + 1} oyuncu${this.net.isHost ? ' · kaptan sensin' : ''} · ${this.net.mic ? (this.net.muted ? 'mik kapalı (T)' : 'mik açık (T)') : 'mik yok'}`;
       if (room._t !== txt) { room.innerHTML = txt; room._t = txt; }
       room.style.display = 'block';
-      if (this.net.client && this.mode === 'sail') {
-        const g = $('#goals'), html = '<b>Ortak seyir</b><ul><li class="info">Kaptan gemiyi yönetiyor; dümen, yelken, çapa, kova ve yamada sen de yardım edebilirsin.</li><li class="info">Sefer, ganimet ve düşman senkronu bir sonraki sürümde.</li></ul>';
-        if (g._q !== html) { g.innerHTML = html; g._q = html; }
-      }
     } else room.style.display = 'none';
     const rud = $('#rudder');
     rud.style.display = P.locked === 'wheel' ? 'block' : 'none';

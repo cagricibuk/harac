@@ -20,6 +20,10 @@ export const TYPES = {
   sharky: { model: 'Characters_Sharky', name: 'Sharky', hp: 100, speed: 4.0, dmg: 16, reach: 2.0, windup: 0.5, scale: 1.1, poise: 1, fx: 'water', gold: [12, 22], moves: ['swing', 'swing', 'lunge'] },
   mako: { model: 'Characters_Mako', name: 'Mako', hp: 240, speed: 3.2, dmg: 24, reach: 2.5, windup: 0.75, scale: 1.4, poise: 2, fx: 'water', gold: [40, 60], moves: ['swing', 'slam'], cost: 2 },
 };
+export const TYPE_LIST = Object.keys(TYPES);
+const ANIM_LIST = ['Idle', 'Walk', 'Run', 'Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land'];
+const ONCE = new Set(['Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land']);
+const r2 = (x) => Math.round(x * 100) / 100;
 const FX = {
   bone: { chunk: '#efe6cc', spark: '#fff1c8', puff: '#ddd6c4' },
   water: { chunk: '#6f9fc4', spark: '#bfe9ff', puff: '#cfe8f2' },
@@ -127,7 +131,7 @@ class Enemy {
 export class Combat {
   constructor(game, A) {
     this.G = game; this.A = A;
-    this.enemies = []; this.loot = []; this.queue = [];
+    this.enemies = []; this.loot = []; this.queue = []; this.nextId = 1; this.nextLid = 1;
     this.hp = 100; this.maxHp = 100; this.god = false;
     this.weapon = 'sword';
     this.swing = null; this.combo = 0; this.comboT = 0; this.buffer = 0;
@@ -203,6 +207,7 @@ export class Combat {
       if (this.G.world.propColliders.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 1)) continue;
       p.y = h;
       const e = new Enemy(type, this.A, this.G.scene, p);
+      e.id = this.nextId++;
       e.isl = isl; e.hunter = hunter; e.home = p.clone();
       e.yaw = Math.atan2(Pl.p.x - p.x, Pl.p.z - p.z);
       e.rise = 1; e.pos.y = h - 1.8;
@@ -276,14 +281,19 @@ export class Combat {
     const fovT = (this.weapon === 'pistol' && this.aim > 0.5 ? 58 : 72) + this.fovKick + (this.dodgeT > 0 ? 4 : 0);
     cam.fov += (fovT - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix();
 
-    // jeton dağıtımı ve düşmanlar
+    // jeton dağıtımı ve düşmanlar (çok oyunculuda yalnızca kaptan hesaplar, diğerleri kukla gösterir)
     this.tokCool -= dt;
-    this.grantTokens(Pl);
-    for (const e of this.enemies) this.updateEnemy(e, dt, Pl);
+    if (this.puppet()) for (const e of this.enemies) this.updatePuppet(e, dt);
+    else {
+      const T = this.targets();
+      for (const e of this.enemies) if (!e.dead) e.tgt = this.pickTarget(e, T);
+      this.grantTokens(T);
+      for (const e of this.enemies) this.updateEnemy(e, dt, e.tgt || T[0]);
+    }
     this.enemies = this.enemies.filter((e) => { if (e.remove) { this.release(e); e.obj.removeFromParent(); } return !e.remove; });
 
     // dalga
-    for (const q of this.queue) { q.t -= dt; if (q.t <= 0) { this.spawn(q.type, q.opts); q.done = true; } }
+    if (!this.puppet()) for (const q of this.queue) { q.t -= dt; if (q.t <= 0) { this.spawn(q.type, q.opts); q.done = true; } }
     this.queue = this.queue.filter((q) => !q.done);
     if (this.waveOn && !this.queue.length && this.enemies.every((e) => e.dead)) {
       this.waveT += dt;
@@ -296,8 +306,9 @@ export class Combat {
       l.obj.rotation.y += dt * 2;
       l.obj.position.y = l.base + 0.35 + Math.sin(l.t * 3) * 0.12;
       if (l.kind === 'gold' && Math.random() < dt * 3) this.vfx.burstSparks(l.obj.position.clone().add(V(rnd(-0.3, 0.3), 0.2, rnd(-0.3, 0.3))), { n: 1, color: '#ffd76a', speed: 1, len: 0.12, width: 0.03, life: 0.5, gravity: -1 });
-      if (Math.hypot(l.obj.position.x - Pl.p.x, l.obj.position.z - Pl.p.z) < 1.5 && l.t > 0.4) {
+      if (Pl.mode === 'world' && this.dead <= 0 && Math.hypot(l.obj.position.x - Pl.p.x, l.obj.position.z - Pl.p.z) < 1.5 && l.t > 0.4) {
         l.gone = true; l.obj.removeFromParent();
+        if (this.net()) { if (this.puppet()) this.G.net.send('take', l.lid); else this.G.net.event({ k: 'gone', lid: l.lid }); }
         if (l.kind === 'gold') {
           this.gold += l.value; G.sfx.coin?.(); this.float(l.obj.position, `+${l.value} altın`, '#ffc94d');
           this.vfx.burstSparks(l.obj.position, { n: 14, color: '#ffd76a', speed: 4, len: 0.2, gravity: 4 });
@@ -487,12 +498,32 @@ export class Combat {
   }
 
   // ---------- hasar ----------
-  damageEnemy(e, dmg, dir, def, at, sparkDir) {
+  damageEnemy(e, dmg, dir, def, at, sparkDir, from = null) {
     const G = this.G;
     dmg = Math.round(dmg);
-    e.hp -= dmg; e.flash = 1; e.aggro = 1.5;
+    if (this.puppet()) {
+      // vuruşu hemen göster, hasarı kaptana bildir
+      this.hitFx(e, dmg, dir, def, at, sparkDir, true);
+      G.net.send('dmg', { id: e.id, dmg, d: [r2(dir.x), r2(dir.z)], at: [r2(at.x), r2(at.y), r2(at.z)], kb: def.kb || 3, h: def.heavy ? 1 : 0, f: def.finisher ? 1 : 0, l: def.launch ? 1 : 0 });
+      return;
+    }
+    e.hp -= dmg; e.aggro = 1.5;
     e.vel.addScaledVector(dir, (def.kb || 3) / (1 + e.T.poise * 0.8));
-    // yönlü tepki: geriye ve yana yat, ezil
+    this.hitFx(e, dmg, dir, def, at, sparkDir, from === null);
+    if (this.net()) this.G.net.event({ k: 'hit', id: e.id, dmg, d: [r2(dir.x), r2(dir.z)], at: [r2(at.x), r2(at.y), r2(at.z)], h: def.heavy ? 1 : 0, f: def.finisher ? 1 : 0, by: from || this.G.net.me });
+    if (e.hp <= 0) { this.kill(e, dir, def, from); return; }
+    // kesintiler
+    const interrupt = def.heavy || e.T.poise === 0 || (e.T.poise === 1 && (def.finisher || Math.random() < 0.35));
+    if (def.launch && e.T.poise < 2) {
+      this.release(e); e.state = 'air'; e.vel.y = 5.5; e.restart('HitReact', 0.8);
+    } else if (interrupt && (e.state !== 'slam' || def.heavy)) {
+      this.release(e); e.state = 'stagger'; e.t = def.heavy ? 0.75 : 0.45; e.restart('HitReact', 1.1);
+    }
+  }
+  // vuruşun görüntü ve sesi (hasar hesabı yok)
+  hitFx(e, dmg, dir, def, at, sparkDir, mine) {
+    const G = this.G;
+    e.flash = 1;
     const f = V(Math.sin(e.yaw), 0, Math.cos(e.yaw)), r = V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
     const pow = def.heavy ? 1.6 : def.finisher ? 1.2 : 0.8;
     e.leanB += -f.dot(dir) * pow; e.leanS += r.dot(dir) * pow;
@@ -503,51 +534,52 @@ export class Combat {
     this.vfx.burstSparks(at, { n: def.heavy ? 26 : 16, color: fx.spark, speed: def.heavy ? 12 : 9, dir: sparkDir, cone: 0.7 });
     this.vfx.burstChunks(at, { n: def.heavy ? 14 : 7, color: fx.chunk, size: e.T.fx === 'bone' ? 0.07 : 0.05, speed: 4, up: 2.5, vel: dir.clone().multiplyScalar(2) });
     if (e.T.fx === 'water') G.drops.emit(at, dir.clone().multiplyScalar(2).add(V(0, 2, 0)), def.heavy ? 30 : 16, 3, 0.09, 0.7);
-    this.float(at, String(dmg), def.heavy || def.finisher ? '#ffcf5a' : '#ffffff', def.heavy || def.finisher);
-    this.marker = 0.18;
+    this.float(at, String(dmg), def.heavy || def.finisher ? '#ffcf5a' : mine ? '#ffffff' : '#cfe3ff', def.heavy || def.finisher);
+    if (mine) this.marker = 0.18;
     if (e.T.fx === 'bone') G.sfx.hitBone?.(def.heavy); else G.sfx.hitFlesh?.(def.heavy);
-    if (e.hp <= 0) { this.kill(e, dir, def); return; }
-    // kesintiler
-    const interrupt = def.heavy || e.T.poise === 0 || (e.T.poise === 1 && (def.finisher || Math.random() < 0.35));
-    if (def.launch && e.T.poise < 2) {
-      this.release(e); e.state = 'air'; e.vel.y = 5.5; e.restart('HitReact', 0.8);
-    } else if (interrupt && (e.state !== 'slam' || def.heavy)) {
-      this.release(e); e.state = 'stagger'; e.t = def.heavy ? 0.75 : 0.45; e.restart('HitReact', 1.1);
-    }
   }
-  kill(e, dir, def) {
+  kill(e, dir, def, from = null) {
     const G = this.G;
-    e.dead = true; e.state = 'dead'; e.t = 0;
-    this.release(e);
-    e.restart('Death', 1.1);
-    e.vel.addScaledVector(dir, def.heavy ? 6 : 3); e.vel.y = def.heavy ? 3 : 1;
-    this.kills++;
-    G.sfx.enemyDie?.(e.T.fx);
-    this.slowmo = 0.22;
+    this.deathFx(e, dir, def.heavy, from === null);
+    if (this.net()) G.net.event({ k: 'kill', id: e.id, d: [r2(dir.x), r2(dir.z)], h: def.heavy ? 1 : 0, by: from || G.net.me });
     const [g0, g1] = e.T.gold;
     this.drop('gold', e.pos, g0 + Math.floor(Math.random() * (g1 - g0)), e.isl);
     if (Math.random() < 0.3) this.drop('food', e.pos.clone().add(V(0.8, 0, 0.5)), 0, e.isl);
     if (e.hunter) this.G.quest?.hunterDied(e);
   }
-  drop(kind, pos, value = 0, isl = this.arena) {
+  deathFx(e, dir, heavy, mine) {
+    const G = this.G;
+    e.dead = true; e.state = 'dead'; e.t = 0;
+    this.release(e);
+    e.restart('Death', 1.1);
+    e.vel.addScaledVector(dir, heavy ? 6 : 3); e.vel.y = heavy ? 3 : 1;
+    if (mine) { this.kills++; this.slowmo = 0.22; }
+    G.sfx.enemyDie?.(e.T.fx);
+  }
+  drop(kind, pos, value = 0, isl = this.arena, lid = null) {
     const obj = this.A.clone(kind === 'gold' ? 'Prop_Coins' : 'UI_ChickenLeg');
     obj.scale.setScalar(kind === 'gold' ? 0.75 : 0.9);
     const base = isl.heightAt(pos.x, pos.z);
     obj.position.set(pos.x, base + 0.3, pos.z);
     this.G.scene.add(obj);
-    this.loot.push({ obj, kind, value, base, t: 0 });
+    lid = lid ?? this.nextLid++;
+    this.loot.push({ obj, kind, value, base, t: 0, lid });
+    if (this.net() && !this.puppet()) this.G.net.event({ k: 'drop', lid, kind, x: r2(pos.x), z: r2(pos.z), v: value, i: this.G.world.islands.indexOf(isl) });
   }
 
   // ---------- jeton ----------
   release(e) { if (e.token) { this.tokUsed -= e.token; e.token = 0; e.wait = 0; this.tokCool = 0.3; } }
-  grantTokens(Pl) {
-    if (this.tokCool > 0 || this.dead > 0) return;
+  grantTokens(T) {
+    if (this.tokCool > 0) return;
+    // her savaşan oyuncu için 2 jeton: kalabalık tayfa = daha çok saldıran düşman
+    const fighting = new Set(this.enemies.filter((e) => !e.dead && e.tgt && e.tgt.ok(e.isl)).map((e) => e.tgt));
+    const cap = this.tokCap * Math.max(1, fighting.size);
     let best = null, bs = -1e9;
     for (const e of this.enemies) {
-      if (e.dead || e.rise > 0 || e.token || e.hunter || e.state !== 'move' || e.taunt > 0 || !this.onIsland(e.isl)) continue;
+      if (e.dead || e.rise > 0 || e.token || e.hunter || e.state !== 'move' || e.taunt > 0 || !e.tgt || !e.tgt.ok(e.isl)) continue;
       const cost = e.T.cost || 1;
-      if (this.tokUsed + cost > this.tokCap) continue;
-      const dist = Math.hypot(e.pos.x - Pl.p.x, e.pos.z - Pl.p.z);
+      if (this.tokUsed + cost > cap) continue;
+      const dist = Math.hypot(e.pos.x - e.tgt.p.x, e.pos.z - e.tgt.p.z);
       if (dist > 14) continue;
       const s = e.wait + e.aggro * 2 - dist * 0.15;
       if (s > bs) { bs = s; best = e; }
@@ -557,6 +589,121 @@ export class Combat {
       best.plan = best.T.moves[Math.floor(Math.random() * best.T.moves.length)];
       best.engageT = 0;
     }
+  }
+
+  net() { return !!this.G.net?.active && !this.testMode; }
+  puppet() { return this.net() && this.G.net.client; }
+  byId(id) { return this.enemies.find((e) => e.id === id); }
+  // saldırılabilir oyuncular: yerel oyuncu + uzak oyuncular
+  targets() {
+    const G = this.G, Pl = G.player;
+    const list = [{ id: G.net?.me || 'me', local: true, p: Pl.p, get yaw() { return Pl.yaw; }, ok: (isl) => this.onIsland(isl) }];
+    if (this.net()) for (const r of G.net.remotes.values()) {
+      if (!r.has) continue;
+      list.push({ id: r.id, local: false, p: r.p, get yaw() { return r.yaw; }, ok: (isl) => r.mode === 1 && !r.inWater && !r.dead && Math.hypot(r.p.x - isl.x, r.p.z - isl.z) < isl.shore * 1.08 });
+    }
+    return list;
+  }
+  pickTarget(e, T) {
+    if (e.hunter) {
+      const h = this.G.quest?.skullHolder();
+      return (h && T.find((t) => t.id === h)) || T[0];
+    }
+    let best = null, bd = 1e9;
+    for (const t of T) {
+      if (!t.ok(e.isl)) continue;
+      const d = Math.hypot(t.p.x - e.pos.x, t.p.z - e.pos.z) - (t.id === e.tgt?.id ? 2.5 : 0); // hedefte kalma eğilimi
+      if (d < bd) { bd = d; best = t; }
+    }
+    if (best && e.tgt && best.id !== e.tgt.id && e.token) this.release(e);
+    return best || T[0];
+  }
+
+  // ---- ağ: kaptan → herkes ----
+  snapshot() {
+    const W = this.G.world.islands;
+    return this.enemies.filter((e) => !e.dead).map((e) => {
+      const a = e.cur ? e.acts[e.cur] : null;
+      return [e.id, TYPE_LIST.indexOf(e.type), W.indexOf(e.isl), r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.yaw), Math.max(0, ANIM_LIST.indexOf(e.cur)), a ? r2(a.time) : 0, Math.round(e.hp), e.rise > 0 ? 1 : 0, e.hunter ? 1 : 0];
+    });
+  }
+  applySnapshot(list) {
+    const seen = new Set();
+    for (const [id, ti, ii, x, y, z, yaw, ai, at, hp, rise, hunter] of list) {
+      seen.add(id);
+      let e = this.byId(id);
+      if (!e) {
+        const type = TYPE_LIST[ti]; if (!type) continue;
+        e = new Enemy(type, this.A, this.G.scene, V(x, y, z));
+        e.id = id; e.isl = this.G.world.islands[ii] || this.arena; e.home = V(x, y, z); e.yaw = yaw;
+        this.enemies.push(e);
+        if (rise) {
+          const h = e.isl.heightAt(x, z);
+          this.vfx.puff(V(x, h + 0.1, z), { n: 10, color: '#e9d7a5', size: 0.5, spread: 2, rise: 0.4, life: 1.1 });
+          this.vfx.burstChunks(V(x, h + 0.2, z), { n: 14, color: '#e3cf98', size: 0.08, speed: 3, up: 3 });
+          this.G.sfx.rise?.();
+        }
+      }
+      if (e.dead) continue;
+      e.np = V(x, y, z); e.nyaw = yaw; e.na = ANIM_LIST[ai]; e.nt = at; e.hp = hp; e.rise = rise; e.hunter = !!hunter; e.state = 'move';
+    }
+    for (const e of this.enemies) if (!seen.has(e.id) && !e.dead) e.remove = true;
+  }
+  updatePuppet(e, dt) {
+    e.mixer.update(dt);
+    e.flash = Math.max(0, e.flash - dt * 9);
+    for (const m of e.mats) m.emissive.setRGB(e.flash * 0.6, e.flash * 0.55, e.flash * 0.5);
+    if (e.glow > 0) { e.glow -= dt * 2.5; for (const w of e.weapons) w.material.emissive.setRGB(e.glowCol.r * e.glow, e.glowCol.g * e.glow, e.glowCol.b * e.glow); }
+    if (e.dead) {
+      const ground = e.isl.heightAt(e.pos.x, e.pos.z);
+      e.t += dt;
+      e.vel.x *= Math.exp(-dt * 4); e.vel.z *= Math.exp(-dt * 4); e.vel.y -= 14 * dt;
+      e.pos.addScaledVector(e.vel, dt);
+      if (e.pos.y < ground) { e.pos.y = ground; e.vel.y = 0; }
+      if (e.t > 0.95 && !e.poofed) {
+        e.poofed = true; e.remove = true;
+        const c = e.pos.clone().add(V(0, 0.7 * e.T.scale, 0)), fx = FX[e.T.fx];
+        this.vfx.burstChunks(c, { n: e.T.fx === 'bone' ? 26 : 14, color: fx.chunk, size: e.T.fx === 'bone' ? 0.09 : 0.07, speed: 3.5, up: 3 });
+        this.vfx.puff(c, { n: 14, color: fx.puff, size: 0.45 * e.T.scale, spread: 1.6, rise: 0.8, life: 0.9 });
+        this.G.sfx.poof?.();
+      }
+      this.place(e, dt);
+      return;
+    }
+    if (e.np) {
+      const k = 1 - Math.exp(-14 * dt);
+      if (e.pos.distanceTo(e.np) > 6) e.pos.copy(e.np); else e.pos.lerp(e.np, k);
+      e.yaw += Math.atan2(Math.sin(e.nyaw - e.yaw), Math.cos(e.nyaw - e.yaw)) * k;
+    }
+    if (e.na) {
+      if (e.na === 'Sword') e.scrub('Sword', e.nt);
+      else if (e.cur !== e.na) { if (ONCE.has(e.na)) e.restart(e.na, 1); else e.anim(e.na, 0.15, 1.1); }
+    }
+    this.place(e, dt);
+  }
+  // kaptandan gelen olaylar
+  onEvent(m) {
+    const G = this.G, me = G.net.me;
+    const e = m.id !== undefined ? this.byId(m.id) : null;
+    switch (m.k) {
+      case 'tel': if (e) this.telegraphFx(e, !!m.u); break;
+      case 'slam': this.slamAt(V(...m.c)); break;
+      case 'hit': if (e && m.by !== me) this.hitFx(e, m.dmg, V(m.d[0], 0, m.d[1]), { heavy: m.h, finisher: m.f }, V(...m.at), V(m.d[0], 0, m.d[1]), false); break;
+      case 'kill': if (e && !e.dead) this.deathFx(e, V(m.d[0], 0, m.d[1]), !!m.h, m.by === me); break;
+      case 'drop': if (!this.loot.some((l) => l.lid === m.lid)) this.drop(m.kind, V(m.x, 0, m.z), m.v, G.world.islands[m.i] || this.arena, m.lid); break;
+      case 'gone': for (const l of this.loot) if (l.lid === m.lid && !l.gone) { l.gone = true; l.obj.removeFromParent(); } break;
+    }
+  }
+  // kaptan: istemcinin vuruşu
+  remoteDamage(m, from) {
+    const e = this.byId(m.id);
+    if (!e || e.dead || e.rise > 0) return;
+    const dir = V(m.d[0], 0, m.d[1]);
+    this.damageEnemy(e, m.dmg, dir, { kb: m.kb, heavy: !!m.h, finisher: !!m.f, launch: !!m.l }, V(...m.at), dir, from);
+  }
+  remoteTake(lid) {
+    for (const l of this.loot) if (l.lid === lid && !l.gone) { l.gone = true; l.obj.removeFromParent(); }
+    this.G.net.event({ k: 'gone', lid });
   }
 
   onIsland(isl) {
@@ -602,8 +749,8 @@ export class Combat {
     const toN = to.clone().divideScalar(dist || 1);
     const want = Math.atan2(to.x, to.z);
     const turn = (rate) => { const d = Math.atan2(Math.sin(want - e.yaw), Math.cos(want - e.yaw)); e.yaw += clamp(d, -rate * dt, rate * dt); };
-    const hunting = e.hunter && G.quest?.cursedHeld();
-    const playerOk = this.onIsland(isl) && (!e.hunter || hunting);
+    const hunting = e.hunter && !!G.quest?.skullHolder();
+    const playerOk = Pl.ok(isl) && (!e.hunter || hunting);
     let mv = null, speed = 0;
     switch (e.state) {
       case 'move': {
@@ -703,7 +850,7 @@ export class Combat {
       case 'slam': {
         e.t += dt;
         e.scrub('Sword', 0.42 + 0.25 * easeIn(clamp(e.t / 0.1, 0, 1)));
-        if (!e.struck && e.t > 0.08) { e.struck = true; this.slam(e, dist, toN); }
+        if (!e.struck && e.t > 0.08) { e.struck = true; this.slam(e); }
         if (e.t > 0.1) { e.state = 'recover'; e.t = -0.4; }
         break;
       }
@@ -756,6 +903,10 @@ export class Combat {
   }
 
   telegraph(e, unblockable) {
+    this.telegraphFx(e, unblockable);
+    if (this.net()) this.G.net.event({ k: 'tel', id: e.id, u: unblockable ? 1 : 0 });
+  }
+  telegraphFx(e, unblockable) {
     e.glow = 1.6; e.glowCol = unblockable ? new THREE.Color(1, 0.15, 0.1) : new THREE.Color(1, 0.85, 0.4);
     const p = e.weaponPos();
     this.vfx.flash(p, { size: unblockable ? 1.0 : 0.6, color: unblockable ? '#ff3b2f' : '#ffe08a', life: 0.3 });
@@ -764,12 +915,40 @@ export class Combat {
 
   enemyStrike(e, dist, toN, unblockable) {
     const G = this.G, Pl = G.player;
-    if (this.dead > 0 || Pl.mode !== 'world') return;
     const f = V(Math.sin(e.yaw), 0, Math.cos(e.yaw));
     G.sfx.swoosh?.(0.8);
+    const tg = e.tgt;
+    if (tg && !tg.local) {
+      // uzak oyuncu: kesin menzil ve blok kontrolünü kurban kendi ekranında yapar
+      if (dist < e.T.reach + 1.3) G.net.send('strike', { id: e.id, f: [r2(f.x), r2(f.z)], ep: [r2(e.pos.x), r2(e.pos.z)], dmg: e.T.dmg, u: unblockable ? 1 : 0 }, tg.id);
+      return;
+    }
+    if (this.dead > 0 || Pl.mode !== 'world') return;
     const ok = dist < e.T.reach + 0.45 && f.dot(toN) > 0.45;
     if (!ok) return;
-    if (this.iframe > 0) { this.float(Pl.p.clone().add(V(0, 1.7, 0)), 'kaçtın!', '#9fe7ff'); return; }
+    if (this.receive(f, toN, unblockable, e.T.dmg) === 'parry') this.parried(e);
+  }
+  parried(e) {
+    if (!e || e.dead) return;
+    const f = V(Math.sin(e.yaw), 0, Math.cos(e.yaw));
+    this.release(e); e.state = 'stagger'; e.t = 1.2; e.restart('HitReact', 0.8);
+    e.vel.addScaledVector(f, -5); e.leanB += 1.4;
+  }
+  // istemci: kaptandan gelen düşman saldırısı
+  incoming(m) {
+    const G = this.G, Pl = G.player;
+    if (this.dead > 0 || Pl.mode !== 'world') return;
+    const e = this.byId(m.id);
+    const f = V(m.f[0], 0, m.f[1]);
+    const to = V(Pl.p.x - m.ep[0], 0, Pl.p.z - m.ep[1]); const dist = to.length();
+    const toN = to.divideScalar(dist || 1);
+    if (dist > (e ? e.T.reach : 2) + 0.9 || f.dot(toN) < 0.3) return;
+    if (this.receive(f, toN, !!m.u, m.dmg) === 'parry') { if (e) e.leanB += 1.4; G.net.send('parried', m.id); }
+  }
+  // yerel oyuncuya gelen darbe: kaçış / parry / blok / hasar
+  receive(f, toN, unblockable, dmg) {
+    const G = this.G, Pl = G.player;
+    if (this.iframe > 0) { this.float(Pl.p.clone().add(V(0, 1.7, 0)), 'kaçtın!', '#9fe7ff'); return 'dodge'; }
     const pf = V(-Math.sin(Pl.yaw), 0, -Math.cos(Pl.yaw));
     const facing = pf.dot(toN.clone().negate()) > 0.5;
     const guardPt = Pl.p.clone().add(V(0, 1.3, 0)).addScaledVector(pf, 0.8);
@@ -777,26 +956,30 @@ export class Combat {
       if (this.blockT < 0.42) {
         G.sfx.parry?.();
         this.float(guardPt.clone().add(V(0, 0.3, 0)), 'PARRY!', '#7fe3ff', true);
-        this.release(e); e.state = 'stagger'; e.t = 1.2; e.restart('HitReact', 0.8);
-        e.vel.addScaledVector(f, -5); e.leanB += 1.4;
         this.hitstop = 0.14; this.slowmo = 0.3; G.shake = Math.max(G.shake, 0.35); this.fovKick = 5;
         this.vfx.flash(guardPt, { size: 0.9, color: '#9fe7ff', life: 0.18 });
         this.vfx.ring(guardPt, { size: 2.8, color: '#9fe7ff', life: 0.3, ground: false });
         this.vfx.burstSparks(guardPt, { n: 36, color: '#cfefff', speed: 12 });
-        return;
+        return 'parry';
       }
       G.sfx.clang?.();
-      this.hurt(Math.round(e.T.dmg * 0.25), f, true);
+      this.hurt(Math.round(dmg * 0.25), f, true);
       this.vfx.burstSparks(guardPt, { n: 18, color: '#ffe0a0', speed: 9 });
       this.vfx.flash(guardPt, { size: 0.5, color: '#ffe0a0', life: 0.1 });
-      return;
+      return 'block';
     }
-    this.hurt(e.T.dmg, f, false);
+    this.hurt(dmg, f, false);
+    return 'hit';
   }
-  slam(e, dist, toN) {
-    const G = this.G, Pl = G.player;
+  slam(e) {
     const f = V(Math.sin(e.yaw), 0, Math.cos(e.yaw));
     const c = e.pos.clone().addScaledVector(f, 1.6); c.y = e.isl.heightAt(c.x, c.z) + 0.05;
+    this.slamAt(c);
+    if (this.net()) this.G.net.event({ k: 'slam', c: [r2(c.x), r2(c.y), r2(c.z)] });
+  }
+  // yere vuruş: görüntü + yerel oyuncuya hasar (her ekran kendisi için hesaplar)
+  slamAt(c) {
+    const G = this.G, Pl = G.player;
     this.vfx.ring(c, { size: 9, color: '#ffcf8a', life: 0.5, ground: true });
     this.vfx.puff(c, { n: 18, color: '#e9d7a5', size: 0.6, spread: 4, rise: 0.4, life: 1.2 });
     this.vfx.burstChunks(c, { n: 24, color: '#e3cf98', size: 0.1, speed: 6, up: 5 });
@@ -806,7 +989,7 @@ export class Combat {
     if (this.dead > 0 || Pl.mode !== 'world') return;
     if (pd < 3.6) {
       if (this.iframe > 0) { this.float(Pl.p.clone().add(V(0, 1.7, 0)), 'kaçtın!', '#9fe7ff'); return; }
-      this.hurt(30, toN.clone(), false);
+      this.hurt(30, V(Pl.p.x - c.x, 0, Pl.p.z - c.z).normalize(), false);
       Pl.v.y = 4;
     }
   }

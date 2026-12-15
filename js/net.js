@@ -51,6 +51,7 @@ export class Net {
     this.voice = new Map();
   }
   get active() { return !!this.room; }
+  get me() { return this.room ? (this.room.id || this.selfId) : 'me'; }
   get client() { return this.active && !this.isHost; }
   peerCount() { return this.remotes.size; }
 
@@ -64,6 +65,7 @@ export class Net {
     if (code.length !== 4) throw new Error('Kod 4 harf olmalı');
     this.code = code; this.isHost = asHost; this.name = name || 'Korsan';
     this.G.ship.authority = asHost;
+    this.G.rebuildQuest(code);
     if (LOCAL) this.room = new LocalRoom(code);
     else {
       const T = await import(TRYSTERO);
@@ -75,6 +77,10 @@ export class Net {
     [this.sendP, R._p] = R.makeAction('p');
     [this.sendShip, R._s] = R.makeAction('ship');
     [this.sendCtrl, R._c] = R.makeAction('ctrl');
+    // sefer ve dövüş
+    const acts = {};
+    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
+    this.acts = acts;
     R._h((d, id) => this.onHello(d, id));
     R._p((d, id) => this.remotes.get(id)?.target(d, this.G));
     R._s((d, id) => { if (!this.isHost && id === this.hostId) this.applyShip(d); });
@@ -82,14 +88,45 @@ export class Net {
     R.onPeerJoin((id) => {
       this.sendHello(this.helloMsg(), id);
       if (this.mic) R.addStream(this.mic, id);
+      if (this.isHost) this.syncNewPeer(id);
     });
     R.onPeerLeave((id) => this.dropPeer(id));
     R.onPeerStream((stream, id) => this.attachVoice(id, stream));
     this.onStatus?.(asHost ? `Oda ${code} kuruldu. Arkadaşlarını bekliyorsun.` : `Oda ${code} aranıyor…`);
     return code;
   }
+  // ---- genel mesajlar ----
+  send(name, data, to) { if (this.room) this.acts[name](data, to); }
+  // kaptan: herkese olay (kendisi zaten uyguladı)
+  event(m) { if (this.room && this.isHost) this.acts.ev(m); }
+  onMsg(n, d, id) {
+    const G = this.G;
+    if (!this.remotes.has(id)) return; // tanışmadan önce gelenleri yok say
+    const fromHost = id === this.hostId;
+    switch (n) {
+      case 'qs': if (fromHost) G.quest.applySnapshot(d); break;
+      case 'es': if (fromHost && G.mode === 'sail') G.combat.applySnapshot(d); break;
+      case 'ev': if (fromHost) G.combat.onEvent(d); break;
+      case 'strike': if (fromHost) G.combat.incoming(d); break;
+      case 'q': if (this.isHost) G.quest.onAction(d, id); break;
+      case 'dmg': if (this.isHost) G.combat.remoteDamage(d, id); break;
+      case 'parried': if (this.isHost) G.combat.parried(G.combat.byId(d)); break;
+      case 'take': if (this.isHost) G.combat.remoteTake(d); break;
+    }
+  }
+  // kaptan: yeni gelene güncel durumu ver
+  syncNewPeer(id) {
+    const G = this.G;
+    setTimeout(() => {
+      if (!this.room) return;
+      this.acts.qs(G.quest.snapshot(), id);
+      this.acts.es(G.combat.snapshot(), id);
+      for (const l of G.combat.loot) this.acts.ev({ k: 'drop', lid: l.lid, kind: l.kind, x: l.obj.position.x, z: l.obj.position.z, v: l.value, i: G.world.islands.findIndex((i) => Math.abs(i.heightAt(l.obj.position.x, l.obj.position.z) - l.base) < 0.01) }, id);
+    }, 300);
+  }
+
   async leave() {
-    for (const id of [...this.remotes.keys()]) this.dropPeer(id);
+    for (const id of [...this.remotes.keys()]) this.dropPeer(id, true);
     try { await this.room?.leave(); } catch { /* yok say */ }
     this.room = null; this.code = null; this.isHost = false; this.hostId = null;
     this.G.ship.authority = true;
@@ -109,20 +146,25 @@ export class Net {
       // tanışma karşılıklı olsun
       this.sendHello(this.helloMsg(), id);
     } else r.setInfo(d.name, d.ch);
-    if (d.host) { this.hostId = id; this.onStatus?.(`Oda ${this.code}: kaptan ${d.name}. Bağlandın!`); }
+    if (d.host && !this.isHost) { this.hostId = id; this._wasClient = true; this.onStatus?.(`Oda ${this.code}: kaptan ${d.name}. Bağlandın!`); }
     this.onPeers?.();
   }
-  dropPeer(id) {
+  dropPeer(id, quiet = false) {
     const r = this.remotes.get(id);
     if (!r) return;
+    // elindeki ganimet olduğu yere düşer
+    if (!quiet && (this.isHost || id === this.hostId)) {
+      if (id === this.hostId) { this.hostId = null; this.isHost = true; this.G.ship.authority = true; }
+      this.G.quest.dropFrom(id);
+    }
     r.dispose();
     this.remotes.delete(id);
     this.detachVoice(id);
     this.G.toast(`${r.name} ayrıldı`, '');
-    if (id === this.hostId) {
-      // kaptan gitti: devral
-      this.hostId = null; this.isHost = true; this.G.ship.authority = true;
-      this.G.toast('Kaptan ayrıldı', 'Gemi artık senin kontrolünde');
+    if (!quiet && this.isHost && !this.hostId && this._wasClient) this.G.toast('Kaptan ayrıldı', 'Gemi ve sefer artık senin kontrolünde');
+    if (this.isHost) {
+      // kaptanın bıraktığı kuklalar artık gerçek düşman
+      for (const e of this.G.combat.enemies) if (!e.dead) { e.state = 'move'; e.np = null; e.na = null; }
     }
     this.onPeers?.();
   }
@@ -137,11 +179,18 @@ export class Net {
       const anim = Math.max(0, ANIMS.indexOf(P.curAnim));
       const yaw = P.mode === 'ship' ? P.yaw : P.yaw;
       const r = (x) => Math.round(x * 100) / 100;
-      this.sendP([P.mode === 'ship' ? 0 : 1, r(P.p.x), r(P.p.y), r(P.p.z), r(yaw), r(P.pitch), anim, P.inWater ? 1 : 0, this.talkLevel() > 0.06 ? 1 : 0, P.held ? 1 : 0]);
+      this.sendP([P.mode === 'ship' ? 0 : 1, r(P.p.x), r(P.p.y), r(P.p.z), r(yaw), r(P.pitch), anim, P.inWater ? 1 : 0, this.talkLevel() > 0.06 ? 1 : 0, P.held ? 1 : 0, G.combat.dead > 0 ? 1 : 0]);
     }
     if (this.isHost) {
       this.shipT -= dt;
       if (this.shipT <= 0) { this.shipT = 1 / 12; this.sendShip(this.shipMsg()); }
+      if (G.mode === 'sail' && !G.combat.testMode) {
+        this.esT = (this.esT || 0) - dt;
+        if (this.esT <= 0) { this.esT = 1 / 15; this.acts.es(G.combat.snapshot()); }
+        const Q = G.quest;
+        this.qsT = (this.qsT || 0) - dt;
+        if (this.qsT <= 0 || (Q.dirty && this.qsT < 0.4)) { this.qsT = 0.5; Q.dirty = false; this.acts.qs(Q.snapshot()); }
+      }
     } else {
       // istemci kontrolleri: değişenleri biriktir, 10 Hz yolla
       this.ctrlSendT = (this.ctrlSendT || 0) - dt;
@@ -331,7 +380,8 @@ class Remote {
     this.cur = n;
   }
   target(d) {
-    const [mode, x, y, z, yaw, , anim, inWater] = d;
+    const [mode, x, y, z, yaw, , anim, inWater, , , dead] = d;
+    this.dead = !!dead;
     const G = this.G;
     if (mode !== this.mode || !this.has) {
       this.mode = mode;
@@ -351,11 +401,33 @@ class Remote {
     this.mixer.update(dt);
     if (this.speaking !== this.talkDrawn) this.drawTag(this.speaking);
   }
+  worldPos() {
+    const v = this.p.clone();
+    return this.mode === 0 ? this.G.ship.root.localToWorld(v) : v;
+  }
+  // ganimeti kucağında taşı
+  carry(it) {
+    const o = it.obj;
+    this.body.add(o);
+    const one = it.def.vm.oneHand;
+    o.rotation.set(0, 0, 0);
+    o.scale.setScalar(it.def.scale * (one ? 0.9 : 0.8));
+    // modelin merkezi göğsün önüne gelsin (pivotu nerede olursa olsun)
+    const want = V(one ? 0.32 : 0, one ? 0.7 : 0.62, one ? 0.3 : 0.42);
+    o.position.set(0, 0, 0);
+    this.body.updateMatrixWorld(true);
+    const c = this.body.worldToLocal(new THREE.Box3().setFromObject(o).getCenter(V()));
+    o.position.copy(want).sub(c);
+  }
   headWorld() {
     const v = this.p.clone().add(V(0, 1.35, 0));
     return this.mode === 0 ? this.G.ship.root.localToWorld(v) : v;
   }
-  dispose() { this.body.removeFromParent(); }
+  dispose() {
+    // taşıdığı ganimetin nesnesi bedenle birlikte gitmesin
+    for (const o of [...this.body.children]) if (o !== this.tag && !o.isBone && !o.isSkinnedMesh && o.userData.loot) o.removeFromParent();
+    this.body.removeFromParent();
+  }
 }
 
 export { SHIP };
