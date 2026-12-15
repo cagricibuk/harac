@@ -16,6 +16,9 @@ import { Quest, seedFrom } from './quest.js';
 import { Net } from './net.js';
 import { Settings } from './settings.js';
 import { Naval } from './naval.js';
+import { Radar } from './radar.js';
+import { Hold } from './hold.js';
+import { Wheel, makeMapItem, makeCompassItem, updateTools, TOOLS } from './tools.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 const $ = (s) => document.querySelector(s);
@@ -186,6 +189,9 @@ class Game {
     this.combat.attach(this.player);
     this.quest = new Quest(this, A);
     this.naval = new Naval(this, A);
+    this.wheel = new Wheel(this);
+    this.radar = new Radar(this);
+    this.ambar = new Hold(this, A);
     this.net = new Net(this);
     this.settings = new Settings(this);
     this.settings.apply();
@@ -210,7 +216,7 @@ class Game {
     bucket.add(wdisc); bucket.userData.water = wdisc;
     const wood = this.A.clone('UI_Wood'); wood.scale.setScalar(0.62);
     for (const o of [bucket, wood]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
-    this.player.setItemModels({ bucket, plank: wood });
+    this.player.setItemModels({ bucket, plank: wood, map: makeMapItem(), compass: makeCompassItem() });
     if (this.combat) this.combat.attach(this.player);
   }
 
@@ -235,6 +241,19 @@ class Game {
         case 'KeyQ': if (down) { if (this.player.held === 'loot') this.quest.drop(); else if (this.player.held) this.dropItem(); else I.dodge = true; } break;
         case 'KeyM': if (down && this.mode === 'sail') this.quest.toggleMap(); break;
         case 'KeyZ': I.trimL = down; break;
+        case 'Digit3': if (down) this.setTool('map'); break;
+        case 'Digit4': if (down) this.setTool('compass'); break;
+        case 'Digit5': if (down) this.setTool('hands'); break;
+        case 'Tab': case 'KeyB': {
+          const kind = e.code === 'Tab' ? 'tools' : 'emotes';
+          if (down && !this.wheel.open) this.wheel.show(kind);
+          else if (!down && this.wheel.open === kind) {
+            const r = this.wheel.close();
+            if (r?.kind === 'tools') this.setTool(r.it.id);
+            else if (r?.kind === 'emotes') this.doEmote(r.it.id);
+          }
+          break;
+        }
         case 'KeyC': I.trimR = down; break;
         case 'Digit1': if (down && this.mode === 'sail') I.w1 = true; break;
         case 'Digit2': if (down && this.mode === 'sail') I.w2 = true; break;
@@ -261,7 +280,7 @@ class Game {
         }
       }
     };
-    addEventListener('keydown', (e) => { if (!e.repeat) key(e, true); });
+    addEventListener('keydown', (e) => { if (e.code === 'Tab') e.preventDefault(); if (!e.repeat) key(e, true); });
     addEventListener('keyup', (e) => key(e, false));
     addEventListener('mousemove', (e) => {
       const locked = document.pointerLockElement === this.renderer.domElement;
@@ -273,6 +292,7 @@ class Game {
         if (locked && big > 160 && big > avg * 10) return;
         this.mouseAvg = avg * 0.85 + big * 0.15;
         const k = this.settings.sensMul;
+        if (this.wheel.open) { this.wheel.steer(mx, my); return; }
         I.mx += mx * k; I.my += my * k * (this.settings.v.invertY ? -1 : 1);
       }
     });
@@ -412,6 +432,7 @@ class Game {
     }
     if (this.mode === 'sail' && this.quest) list.push(...this.quest.interactables());
     if (this.mode === 'sail') list.push(...this.naval.interactables());
+    if (this.mode === 'sail') list.push(...this.ambar.interactables());
     return list;
   }
 
@@ -518,6 +539,7 @@ class Game {
     if (this.mode === 'sail' && this.quest && live) this.quest.update(dt, t);
     this.net.update(dt);
     this.naval.update(dt, t, I);
+    this.ambar.update(dt);
     P.update(dt, t, I, S, this.world, this.events);
     if (P.inWater && P.mode === 'world' && (P.held === 'bucket' || P.held === 'plank')) this.dropItem();
 
@@ -539,6 +561,8 @@ class Game {
     this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
     P.updateHands(dt, t, this.camera, S);
     this.naval.afterCamera();
+    updateTools(this, dt);
+    this.radar.update(dt);
 
     // efektler
     this.fx(dt, t);
@@ -594,6 +618,19 @@ class Game {
     return this._mtex;
   }
 
+  setTool(id) {
+    const P = this.player;
+    if (P.tool === id) return;
+    if (id === 'sword' || id === 'pistol') this.combat.switchTo(id);
+    else { P.tool = id; this.sfx.draw?.(); }
+    const t = TOOLS.find((x) => x.id === id);
+    if (t && P.held) this.toast(t.name, 'Önce elindekini bırak (Q)');
+  }
+  doEmote(id) {
+    const P = this.player;
+    if (P.locked || P.held || !(P.onGround || P.groundT > 0)) return;
+    P.startEmote(id);
+  }
   // aynı odadaki herkes aynı haritayı kursun
   rebuildQuest(code) {
     const seed = seedFrom(code);
@@ -758,7 +795,6 @@ class Game {
     if (pr._t !== txt) { pr.innerHTML = txt; pr._t = txt; }
     $('#ring circle').style.strokeDashoffset = 126 * (1 - Math.min(1, ringP));
     const heading = (((-P.worldYaw(S) * 180) / Math.PI) % 360 + 360) % 360;
-    this.compass(heading);
     $('#spd').textContent = `${(Math.abs(S.speed) * 1.944).toFixed(1)} knot`;
     const windRel = ((Math.atan2(this.wind.dir.x, -this.wind.dir.z) * 180) / Math.PI - heading + 720) % 360;
     $('#windarrow').style.transform = `rotate(${windRel - 90}deg)`;

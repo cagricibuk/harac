@@ -102,6 +102,8 @@ export class Settings {
         <span><kbd>V</kbd></span><span>Kamera · dümendeyken geniş kamera</span>
         <span><kbd>M</kbd></span><span>Hazine haritası</span>
         <span><kbd>Z</kbd> <kbd>C</kbd></span><span>Yelken açısı (dümende ya da direk dibinde)</span>
+        <span><kbd>Tab</kbd> basılı</span><span>Eşya çarkı · 3 harita · 4 pusula · 5 boş el</span>
+        <span><kbd>B</kbd> basılı</span><span>Emote çarkı</span>
         <span><kbd>E</kbd> topta</span><span>Topa geç · fareyle nişan, sol tık ateş</span>
         <span><kbd>T</kbd></span><span>Mikrofonu sessize al / aç</span>
         <span><kbd>Esc</kbd></span><span>Bu menü</span>

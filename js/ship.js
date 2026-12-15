@@ -416,6 +416,22 @@ export class Ship {
       this.floodMesh.quaternion.copy(_q);
     }
   }
+  // ek çarpışma geometrisi (ör. ambar odası) — gemi-lokal
+  addCollider(extra) {
+    const base = this.collider, bp = base.attributes.position, n = bp.count;
+    this.baseCollider = base;
+    const ep = extra.attributes.position;
+    const arr = new Float32Array((n + ep.count) * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = bp.getX(i); arr[i * 3 + 1] = bp.getY(i); arr[i * 3 + 2] = bp.getZ(i); }
+    for (let i = 0; i < ep.count; i++) { arr[(n + i) * 3] = ep.getX(i); arr[(n + i) * 3 + 1] = ep.getY(i); arr[(n + i) * 3 + 2] = ep.getZ(i); }
+    const idx = Array.from(base.index.array);
+    const ei = extra.index ? extra.index.array : Array.from({ length: ep.count }, (_, i) => i);
+    for (const i of ei) idx.push(i + n);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.setIndex(idx);
+    g.boundsTree = new MeshBVH(g);
+    this.collider = g;
+  }
   floodLevelLocal() { return SHIP.mainDeckY + 0.03 + this.flood * 0.6; }
 }
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();

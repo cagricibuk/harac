@@ -1,5 +1,6 @@
 // Oyuncu: gemi-lokal kapsül kontrolcüsü, yüzme/kara, 1. şahıs IK kollar, 3. şahıs gövde
 import * as THREE from 'three';
+import { HOLD } from './hold.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { solveTwoBone } from './ik.js';
 import { waterHeight } from './ocean.js';
@@ -115,6 +116,8 @@ export class Player {
     this.stepDist = 0;
     this.bob = 0;
     this.thirdPerson = false;
+    this.tool = 'sword';         // elde: sword | pistol | map | compass | hands
+    this.emote = null;           // { name, t, dur }
     // geniş dümen kamerası
     this.helmCam = false; this.helmYaw = 0; this.helmPitch = 0.3; this.helmDist = 34; this.helmPos = null;
     this.activity = { kind: 'idle', t: 0 };
@@ -154,13 +157,21 @@ export class Player {
   play(name, fade = 0.2) {
     if (this.curAnim === name || !this.actions[name]) return;
     const next = this.actions[name];
+    const once = ['Wave', 'Yes', 'No', 'Punch', 'Jump', 'Duck', 'Death'].includes(name);
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); next.clampWhenFinished = once;
     next.reset().fadeIn(fade).play();
     if (this.curAnim) this.actions[this.curAnim].fadeOut(fade);
     this.curAnim = name;
   }
 
   wideHelm() { return this.locked === 'wheel' && this.helmCam; }
-  external() { return this.thirdPerson || this.wideHelm(); }
+  external() { return this.thirdPerson || this.wideHelm() || !!this.emote; }
+  startEmote(name) {
+    const a = this.actions[name]; if (!a) return;
+    const dur = name === 'Death' ? 3.2 : Math.max(1.4, a.getClip().duration + 0.2);
+    this.emote = { name, t: 0, dur };
+    this.curAnim = null; // tekrar oynat
+  }
 
   worldYaw(ship) { return this.mode === 'ship' ? ship.yaw + this.yaw : this.yaw; }
 
@@ -231,6 +242,11 @@ export class Player {
     if (!this.onGround && !this.inWater && this.groundT <= 0) anim = 'Jump_Idle';
     else if (this.moving) anim = run ? 'Run' : 'Walk';
     if (this.animOverride) anim = this.animOverride.name;
+    if (this.emote) {
+      this.emote.t += dt;
+      if (this.moving || this.locked || this.held || this.emote.t > this.emote.dur) this.emote = null;
+      else anim = this.emote.name;
+    }
     this.play(anim);
     this.mixer.update(dt);
     this.body.position.copy(this.p);
@@ -275,11 +291,18 @@ export class Player {
         this.p.y = hit.point.y; this.v.y = 0; this.onGround = true;
       }
     }
+    // ayağının hemen altında güverte varsa yerdedir (güverte ortasındaki ince dikişlerde de)
+    if (!this.onGround && this.v.y <= 0.05) {
+      _ray.set(v4.set(this.p.x, this.p.y + 0.3, this.p.z), _down);
+      const hit = ship.collider.boundsTree.raycastFirst(_ray, THREE.DoubleSide);
+      if (hit && hit.distance < 0.36 && hit.face && Math.abs(hit.face.normal.y) > 0.4) { this.onGround = true; this.v.y = 0; if (hit.distance > 0.3) this.p.y = hit.point.y; }
+    }
     this.wasGround = this.onGround;
     this.groundT = this.onGround ? 0.15 : this.groundT - dt;
     // gemiden düştü mü?
     const out = Math.abs(this.p.z) > 2.75 * K || this.p.x < -10 * K || this.p.x > 6.6 * K;
-    if (this.p.y < -0.4 || (out && this.p.y < 2.4)) {
+    const inHold = this.p.y > HOLD.floor - 0.4 && this.p.x > HOLD.x0 && this.p.x < HOLD.x1 && Math.abs(this.p.z) < HOLD.z;
+    if ((this.p.y < -0.4 && !inHold) || (out && this.p.y < 2.4)) {
       this.toWorld(ship);
       events.push({ type: 'fall' });
     }
@@ -398,6 +421,16 @@ export class Player {
       camera.quaternion.copy(q1);
     }
     if (this.camRoll) camera.rotateZ(this.camRoll);
+    if (this.emote) {
+      // emote: karakteri önden gösteren yörünge kamera
+      const head = this.p.clone().add(new THREE.Vector3(0, 1.1, 0));
+      const front = new THREE.Vector3(-Math.sin(this.yaw + 0.5), 0, -Math.cos(this.yaw + 0.5));
+      const k = Math.min(1, this.emote.t * 3);
+      const pos = head.clone().addScaledVector(front, 1.2 + 2.2 * k).add(new THREE.Vector3(0, 0.35 * k, 0));
+      if (this.mode === 'ship') { camera.position.copy(ship.root.localToWorld(pos)); camera.lookAt(ship.root.localToWorld(head)); }
+      else { camera.position.copy(pos); camera.lookAt(head); }
+      return;
+    }
     if (this.thirdPerson) {
       const back = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
       camera.position.addScaledVector(back, 4.2).y += 0.6;
@@ -482,6 +515,20 @@ export class Player {
           ipos = new THREE.Vector3(-0.04, y, z); irot = new THREE.Euler(0.2, 0.3, 0);
           L.set(-0.22, y + 0.02, z + 0.05);
           R.set(0.2, y + 0.06 + rh * 0.16, z + 0.08 - rh * 0.05);
+        } else if (this.tool === 'map' && it.map) {
+          // harita: iki elle önde, hafif eğik
+          item = it.map;
+          const y = -0.15 + walk * 0.012;
+          ipos = new THREE.Vector3(0, y, -0.48); irot = new THREE.Euler(-0.3, 0, walk * 0.02);
+          L.set(-0.22, y - 0.15, -0.45); R.set(0.22, y - 0.15, -0.45);
+          k = 14;
+        } else if (this.tool === 'compass' && it.compass) {
+          // pusula: sağ elde, avuç içinde yukarı bakar
+          item = it.compass;
+          const y = -0.1 + walk * 0.012;
+          ipos = new THREE.Vector3(0.02, y, -0.36); irot = new THREE.Euler(1.05, 0, 0);
+          L.set(-0.27, -0.62 + walk * 0.04, -0.28); R.set(0.2, y - 0.2, -0.3);
+          k = 14;
         } else {
           // boş eller: aşağıda, yürürken sallanır
           L.set(-0.27, -0.62 + walk * 0.04, -0.28 - walk * 0.05);

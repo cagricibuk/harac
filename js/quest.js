@@ -34,6 +34,12 @@ const LINES = {
   lose: ['Güneş battı, kesem boş. İskeleye buyurun!'],
 };
 
+function makeBeam() {
+  const g = new THREE.CylinderGeometry(0.35, 0.6, 26, 10, 1, true); g.translate(0, 13, 0);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffd76a', transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  m.renderOrder = 3;
+  return m;
+}
 const P_held = (G, it) => G.player.held === 'loot' && G.player.heldItem === it;
 
 export class Quest {
@@ -49,7 +55,7 @@ export class Quest {
     this.dayLen = 25 * 60; this.dayT = 0;
     this.hasMap = false; this.mapOpen = false;
     this.hunters = []; this.hunterCool = 0; this.skullOnShip = false;
-    this.nightCool = 20;
+    this.nightCool = 30;
     this.talkQ = []; this.talkT = 0;
     this.goldTriggered = false;
 
@@ -384,6 +390,7 @@ export class Quest {
     } else this.say([LINES.idle[Math.floor(Math.random() * LINES.idle.length)]]);
   }
   removeItem(it) {
+    if (it.beam) { it.beam.removeFromParent(); it.beam = null; }
     this.items = this.items.filter((x) => x !== it);
     it.obj.removeFromParent();
     it.where = 'gone';
@@ -457,6 +464,7 @@ export class Quest {
       case 'drop': if (it && (it.where !== 'held' || it.holder === from)) this.applyDrop(it, m.w, V(...m.p), !!m.f); this.dirty = true; break;
       case 'deliver': if (this.phase === 'hunt') this.applyDeliver(it && it.holder === from ? it : null, m.gold || 0, from); break;
       case 'unearth': this.unearth(); break;
+      case 'hook': if (it && it.where === 'world') this.applyDrop(it, 'ship', V(...m.p), false); break;
     }
   }
   dispose() {
@@ -514,6 +522,13 @@ export class Quest {
     for (const it of this.items) {
       if (it.rising > 0) { it.rising = Math.max(0, it.rising - dt * 1.2); it.obj.position.y = it.pos.y + it.def.lift - it.rising; }
       if (it.where === 'world' && it.float) { it.obj.position.y = waterHeight(it.pos.x, it.pos.z, t) - 0.15; it.obj.rotation.z = Math.sin(t * 1.3) * 0.15; }
+      // denizdeki ganimet: uzaktan görünen altın ışık sütunu
+      const beam = it.where === 'world' && it.float;
+      if (beam && !it.beam) { it.beam = makeBeam(); this.G.scene.add(it.beam); }
+      if (it.beam) {
+        if (!beam) { it.beam.removeFromParent(); it.beam = null; }
+        else { it.beam.position.set(it.pos.x, it.obj.position.y, it.pos.z); it.beam.material.opacity = 0.22 + Math.sin(t * 3) * 0.06; }
+      }
     }
     const sk = this.skull;
     const glow = sk.where === 'world' || sk.where === 'held' ? 1 : 0;
@@ -534,13 +549,13 @@ export class Quest {
     // akşam olunca oyuncuların bulunduğu adalarda başıboş iskeletler
     const k = this.dayT / this.dayLen;
     const players = this.players();
-    if (auth && this.phase === 'hunt' && k > 0.6) {
+    if (auth && this.phase === 'hunt' && k > 0.65) {
       this.nightCool -= dt;
       const alive = G.combat.enemies.filter((e) => !e.dead && !e.hunter).length;
       const pl = players.find((q) => q.land && G.world.islands.some((i) => i !== G.world.named.port && Math.hypot(q.p.x - i.x, q.p.z - i.z) < i.shore));
-      if (pl && this.nightCool <= 0 && alive < 3 + players.length) {
+      if (pl && this.nightCool <= 0 && alive < 1 + players.length) {
         const isl = G.world.islands.find((i) => i !== G.world.named.port && Math.hypot(pl.p.x - i.x, pl.p.z - i.z) < i.shore);
-        this.nightCool = (k > 0.85 ? 14 : 24) / Math.sqrt(players.length);
+        this.nightCool = (k > 0.85 ? 30 : 45) / Math.sqrt(players.length);
         G.combat.spawn('skeleton', { isl, at: pl.p, dmin: 9, dmax: 14 });
         if (k > 0.8 && Math.random() < 0.5) G.combat.spawn(Math.random() < 0.5 ? 'headless' : 'sharky', { isl, at: pl.p, dmin: 9, dmax: 14 });
       }
@@ -644,8 +659,15 @@ export class Quest {
     g.drawImage(this.fogCv, 0, 0);
   }
 
-  drawMap() {
-    const cv = $('#map canvas'), g = cv.getContext('2d');
+  drawMap(cv = $('#map canvas')) {
+    const g = cv.getContext('2d');
+    if (!this.hasMap) {
+      g.fillStyle = '#ead6a6'; g.fillRect(0, 0, cv.width, cv.height);
+      g.fillStyle = '#4a2f12'; g.font = '40px "Pirata One", serif'; g.textAlign = 'center';
+      g.fillText('Boş parşömen', cv.width / 2, cv.height / 2 - 10);
+      g.font = '24px Nunito, sans-serif'; g.fillText('Haritayı Mako’dan al', cv.width / 2, cv.height / 2 + 30);
+      return;
+    }
     const W = cv.width, H = cv.height, G = this.G;
     // parşömen
     g.fillStyle = '#ead6a6'; g.fillRect(0, 0, W, H);

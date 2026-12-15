@@ -240,9 +240,9 @@ export class Combat {
   // ---------- ana güncelleme ----------
   update(dt, t, I) {
     const G = this.G, Pl = G.player, cam = G.camera;
-    if (I.w1 && this.weapon !== 'sword') this.switchTo('sword');
-    if (I.w2 && this.weapon !== 'pistol') this.switchTo('pistol');
-    if (I.wheel && !Pl.locked) this.switchTo(this.weapon === 'sword' ? 'pistol' : 'sword');
+    if (I.w1 && Pl.tool !== 'sword') this.switchTo('sword');
+    if (I.w2 && Pl.tool !== 'pistol') this.switchTo('pistol');
+    if (I.wheel && !Pl.locked && (Pl.tool === 'sword' || Pl.tool === 'pistol')) this.switchTo(this.weapon === 'sword' ? 'pistol' : 'sword');
 
     this.dodgeCool = Math.max(0, this.dodgeCool - dt);
     this.iframe = Math.max(0, this.iframe - dt);
@@ -327,11 +327,11 @@ export class Combat {
     this.hud(dt);
   }
 
-  armed() { const Pl = this.G.player; return !Pl.held && !Pl.locked && !Pl.inWater && !['rope', 'capstan', 'hammer', 'dig'].includes(Pl.activity.kind); }
+  armed() { const Pl = this.G.player; return (Pl.tool === 'sword' || Pl.tool === 'pistol') && !Pl.emote && !Pl.held && !Pl.locked && !Pl.inWater && !['rope', 'capstan', 'hammer', 'dig'].includes(Pl.activity.kind); }
   switchTo(w) {
     if (this.swing && this.swing.t < this.swing.def.act[0]) this.swing = null;
     if (this.swing) return;
-    this.weapon = w; this.blocking = false; this.charging = false; this.charge = 0;
+    this.weapon = w; this.G.player.tool = w; this.blocking = false; this.charging = false; this.charge = 0;
     this.G.sfx.draw?.();
   }
 
@@ -1014,6 +1014,8 @@ export class Combat {
   // ---------- eller ve silah ----------
   hands(dt, L, R, walk) {
     let pose, k = 18;
+    const tool = this.G.player.tool;
+    if (tool !== 'sword' && tool !== 'pistol') { this.cutlass.visible = false; this.pistol.visible = false; return null; }
     if (this.weapon === 'sword') {
       this.cutlass.visible = true; this.pistol.visible = false;
       if (this.swing) {

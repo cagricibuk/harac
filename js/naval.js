@@ -101,7 +101,8 @@ export class Naval {
     this.G = game; this.A = A;
     const S = game.ship;
     this.balls = []; this.pirates = []; this.nextId = 1;
-    this.spawnCool = 75; this.mounted = null;
+    // tehdit düzeni: sakin dönem → korsan → çatışma biter → yine sakin dönem
+    this.calm = 240; this.mounted = null; this.hook = null;
     // oyuncu gemisinin topları
     this.cannons = SPOTS.map(([x, z], i) => {
       const c = makeCannon(A);
@@ -163,8 +164,33 @@ export class Naval {
 
   // ---- etkileşim ----
   interactables() {
-    const P = this.G.player, list = [];
+    const G = this.G, P = G.player, list = [];
     if (P.mode !== 'ship' || P.locked || P.held) return list;
+    // kanca: denizde yüzen ganimeti güverteye çek
+    const me = G.ship.root.localToWorld(P.p.clone());
+    for (const it of G.quest.items) {
+      if (it.where !== 'world' || !it.float) continue;
+      const d = Math.hypot(it.pos.x - me.x, it.pos.z - me.z);
+      if (d > 22) continue;
+      list.push({
+        id: 'hook' + it.id, world: it.obj.position.clone().add(V(0, 0.4, 0)), r: 2.2, reach: 26, holdable: true,
+        text: `<b>[E basılı]</b> Kancayla çek: ${it.def.name} <b>(${it.def.value})</b>`,
+        hold: (dt, h) => {
+          h.p = (h.p || 0) + dt / 1.4;
+          this.hook = { it, t: 0.15 };
+          h.snd = (h.snd || 0) - dt; if (h.snd < 0) { h.snd = 0.25; G.sfx.chain?.(); }
+          if (h.p >= 1) {
+            const fwd = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
+            const local = P.p.clone().addScaledVector(fwd, 0.9); local.y = P.p.y;
+            G.quest.applyDrop(it, 'ship', local, false);
+            if (G.net?.client) { G.quest.pend.set(it.id, G.quest.clock); G.net.send('q', { a: 'hook', id: it.id, p: [r2(local.x), r2(local.y), r2(local.z)] }); }
+            G.sfx.splash(0.6); G.sfx.pickup();
+            this.hook = null;
+          }
+          return h.p;
+        },
+      });
+    }
     for (const c of this.cannons) {
       list.push({ id: 'cannon' + c.i, local: c.holder.position.clone().add(V(0, 0.4, 0)), r: 0.9, reach: 2.6, text: '<b>[E]</b> Topa geç', press: () => this.mount(c) });
     }
@@ -207,6 +233,7 @@ export class Naval {
       for (const p of this.pirates) this.animatePirate(p, dt, t);
     }
     this.updateBalls(dt, t);
+    this.updateHook(dt);
     this.hud();
   }
   // topun arkasından biraz yukarıdan bak
@@ -369,15 +396,24 @@ export class Naval {
   updateAI(dt, t) {
     const G = this.G, S = G.ship, Q = G.quest;
     // ortaya çıkma
-    if (Q.phase === 'hunt') {
-      const k = Q.dayT / Q.dayLen;
-      const max = k > 0.55 ? 2 : 1;
-      const alive = this.pirates.filter((p) => p.sinkT <= 0).length;
-      this.spawnCool -= dt;
-      if (alive < max && this.spawnCool <= 0) { this.spawnPirate(); this.spawnCool = rnd(80, 120) * (k > 0.7 ? 0.7 : 1); }
+    const k = Q.dayT / Q.dayLen;
+    const alive = this.pirates.filter((p) => p.sinkT <= 0);
+    const W = G.world, nearPort = Math.hypot(W.port.end.x - S.pos.x, W.port.end.z - S.pos.z) < 260;
+    if (Q.phase === 'hunt' && !alive.length) {
+      // sakin dönem bitince her saniye küçük bir olasılıkla ufukta yelken belirir (limandayken değil)
+      this.calm -= dt;
+      if (this.calm <= 0 && !nearPort && Math.random() < dt / 35) this.spawnPirate();
     }
+    // gün batımına doğru ikinci korsan olabilir
+    if (Q.phase === 'hunt' && k > 0.8 && alive.length === 1 && alive[0].alerted && !this.second && Math.random() < dt / 90) { this.second = true; this.spawnPirate(); }
     for (const p of this.pirates) this.thinkPirate(p, dt, t);
-    this.pirates = this.pirates.filter((p) => { if (p.sinkT > 11) { p.dispose(); return false; } return true; });
+    // vazgeçme: uzun süre uzakta kalırsan korsan izini kaybeder
+    for (const p of alive) {
+      const d = Math.hypot(p.pos.x - S.pos.x, p.pos.z - S.pos.z);
+      p.lostT = d > 380 ? (p.lostT || 0) + dt : 0;
+      if (p.lostT > (p.alerted ? 25 : 60) || d > 700) { p.gone = true; if (p.alerted) G.toast('Korsanlar izini kaybetti', 'Ufuk bir süre sakin'); this.endEncounter(); }
+    }
+    this.pirates = this.pirates.filter((p) => { if (p.sinkT > 11 || p.gone) { p.dispose(); return false; } return true; });
   }
   spawnPirate(at = null) {
     const G = this.G, S = G.ship, W = G.world;
@@ -490,7 +526,12 @@ export class Naval {
       const it = Q.spawnItem(kind, pos, false, `p${p.id}${kind}${i}`);
       it.float = true; Q.place(it); Q.dirty = true;
     }
-    this.spawnCool = Math.max(this.spawnCool, rnd(60, 90));
+    this.endEncounter();
+  }
+  // çatışma bitti: 3–4 dakika sakin (akşam biraz daha kısa)
+  endEncounter() {
+    const Q = this.G.quest, k = Q.dayT / Q.dayLen;
+    this.calm = Math.max(this.calm, rnd(180, 250) * (k > 0.7 ? 0.65 : 1));
   }
   animatePirate(p, dt, t) {
     for (const m of p.mixers) m.update(dt);
@@ -531,6 +572,22 @@ export class Naval {
       if (p.np) { p.pos.lerp(p.np, Math.min(1, dt * 2)); p.yaw += wrap(p.nyaw - p.yaw) * Math.min(1, dt * 2); }
       if (p.sinkT > 0) p.sinkT += dt * 0.0; // kaptandan gelir
     }
+  }
+
+  // kanca ipi: elden ganimete
+  updateHook(dt) {
+    if (!this.rope) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      this.rope = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#c9a36b' }));
+      this.rope.frustumCulled = false; this.G.scene.add(this.rope);
+    }
+    const h = this.hook;
+    if (h) h.t -= dt;
+    if (!h || h.t <= 0 || h.it.where !== 'world') { this.rope.visible = false; this.hook = null; return; }
+    const a = this.G.camera.localToWorld(V(0.25, -0.35, -0.6)), b = h.it.obj.position;
+    const pos = this.rope.geometry.attributes.position;
+    pos.setXYZ(0, a.x, a.y, a.z); pos.setXYZ(1, b.x, b.y + 0.3, b.z); pos.needsUpdate = true;
+    this.rope.visible = true;
   }
 
   // ---- arayüz ----

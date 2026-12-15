@@ -10,7 +10,8 @@ const TRYSTERO = 'https://cdn.jsdelivr.net/npm/trystero@0.22.0/+esm';
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
 const LOCAL = new URLSearchParams(location.search).has('local');
 const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ';
-const ANIMS = ['Idle', 'Walk', 'Run', 'Jump_Idle', 'Sword'];
+const ANIMS = ['Idle', 'Walk', 'Run', 'Jump_Idle', 'Sword', 'Wave', 'Yes', 'No', 'Punch', 'Jump', 'Duck', 'Death'];
+const ONCE = new Set(['Wave', 'Yes', 'No', 'Punch', 'Jump', 'Duck', 'Death']);
 const TINTS = [null, '#8fb7ff', '#ffb38f', '#a9f0a0'];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -391,7 +392,9 @@ class Remote {
   }
   play(n) {
     if (this.cur === n || !this.acts[n]) return;
-    this.acts[n].reset().fadeIn(0.2).play();
+    const a = this.acts[n], once = ONCE.has(n);
+    a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); a.clampWhenFinished = once;
+    a.reset().fadeIn(0.2).play();
     if (this.cur) this.acts[this.cur].fadeOut(0.2);
     this.cur = n;
   }

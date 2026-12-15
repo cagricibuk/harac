@@ -81,8 +81,29 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
 #mpLink{display:flex;gap:10px;align-items:center;margin-top:10px}
 #mpLink .code{font:400 40px 'Pirata One';color:var(--gold);letter-spacing:4px}
 #mpStatus,#mpPeers{font-size:14px;opacity:.85;margin-top:6px}
-#room{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#0b2a33cc;border:1px solid #ffffff22;border-radius:12px;padding:6px 14px;font-size:13px;display:none}
+#room{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#0b2a33cc;border:1px solid #ffffff22;border-radius:12px;padding:6px 14px;font-size:13px;display:none}
 #room b{color:var(--gold)}
+#radar{position:absolute;left:50%;top:10px;width:min(520px,44vw);height:52px;transform:translateX(-50%);display:none;overflow:hidden;
+  background:linear-gradient(90deg,transparent,#0b2a33cc 12%,#0b2a33cc 88%,transparent);border-radius:12px}
+#radar .rticks span{position:absolute;top:4px;transform:translateX(-50%);font-weight:900;font-size:12px;color:#fff7e6cc}
+#radar .rticks span.big{font-size:16px;color:var(--gold);top:2px}
+#radar .rticks span.tick{width:2px;height:6px;background:#fff7e655;top:8px}
+#radar .rcenter{position:absolute;left:50%;top:0;width:2px;height:14px;margin-left:-1px;background:var(--gold)}
+#radar .rhead{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);font-size:10px;opacity:.6;font-weight:800}
+#radar .rm{position:absolute;top:22px;transform:translateX(-50%);text-align:center;line-height:1}
+#radar .rm i{font-style:normal;font-size:15px;display:block;text-shadow:0 1px 3px #000}
+#radar .rm small{font-size:9px;font-weight:800;opacity:.85;white-space:nowrap}
+#radar .rm.mako i{color:var(--gold)}#radar .rm.ship i{color:#9fd8ff}#radar .rm.crew i{color:#5ab0ff;font-size:12px}
+#radar .rm.pirate i{color:var(--red)}#radar .rm.loot i{color:#ffd76a}#radar .rm.dig i{color:#ff5a4f}#radar .rm.skull i{font-size:13px}
+#radar .rm.edge{opacity:.55}
+#wheel{position:absolute;left:50%;top:50%;width:360px;height:360px;margin:-180px;display:none;pointer-events:none}
+#wheel .wring{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#0b2a33ee 28%,#0b2a33bb 29%,#0b2a33bb 70%,transparent 71%)}
+#wheel .wslot{position:absolute;width:86px;margin:-34px -43px;text-align:center;opacity:.75;transition:transform .1s,opacity .1s}
+#wheel .wslot .wi{display:block;font-size:30px;line-height:40px}
+#wheel .wslot small{font-size:12px;font-weight:800}
+#wheel .wslot.on{opacity:1;transform:scale(1.2);color:var(--gold)}
+#wheel .wtitle{position:absolute;left:0;right:0;top:-34px;text-align:center;font:400 26px 'Pirata One';color:var(--gold);text-shadow:0 2px 4px #000}
+#wheel .wname{position:absolute;left:0;right:0;top:50%;margin-top:-11px;text-align:center;font-weight:900;font-size:15px}
 .pbar{position:absolute;left:0;top:0;display:none;text-align:center;font:800 13px Nunito;text-shadow:0 1px 3px #000c;white-space:nowrap}
 .pbar div{width:120px;height:7px;margin:3px auto 0;background:#0008;border-radius:4px;overflow:hidden;border:1px solid #fff3}
 .pbar i{display:block;height:100%;background:#e0483c}
@@ -110,6 +131,8 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
     <span><kbd>V</kbd></span><span>1. / 3. şahıs kamera</span>
     <span><kbd>M</kbd></span><span>Hazine haritası</span>
     <span><kbd>Z</kbd> <kbd>C</kbd></span><span>Yelken açısı (dümende ya da direk dibinde)</span>
+    <span><kbd>Tab</kbd> basılı</span><span>Eşya çarkı · <kbd>3</kbd> harita <kbd>4</kbd> pusula <kbd>5</kbd> boş el</span>
+    <span><kbd>B</kbd> basılı</span><span>Emote çarkı</span>
     <span><kbd>E</kbd> topta</span><span>Topa geç · fareyle nişan, sol tık ateş</span>
     <span><kbd>1</kbd> <kbd>2</kbd></span><span>Pala / tabanca · sol tık saldır, sağ tık blok · Q atıl</span>
     <span><kbd>G</kbd></span><span>Test: güverteye delik aç</span>
@@ -117,7 +140,7 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
     <span><kbd>T</kbd></span><span>Mikrofonu sessize al / aç</span>
     <span><kbd>Esc</kbd></span><span>Duraklat: ses, kontroller, oda</span>
   </div>
-  <div class="ver">v0.9 yelkencilik ve deniz savaşı · sesler geçici</div>
+  <div class="ver">v0.10 ambar, eşyalar ve emotelar · sesler geçici</div>
 </div></div>
 
 <style>
@@ -145,7 +168,7 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
 #flood i{background:var(--red)}
 #windarrow{display:inline-block;transition:transform .3s}
 #held{position:absolute;right:18px;bottom:18px;background:#0b2a33cc;border:1px solid #ffffff22;border-radius:12px;padding:8px 12px;font-weight:800;display:none}
-#goals{position:absolute;right:18px;top:18px;background:#0b2a33cc;border:1px solid #ffffff22;border-radius:14px;padding:12px 16px;font-size:14px;transition:opacity 1s}
+#goals{position:absolute;right:18px;top:74px;max-width:min(380px,30vw);background:#0b2a33cc;border:1px solid #ffffff22;border-radius:14px;padding:12px 16px;font-size:14px;transition:opacity 1s}
 #goals b{font:400 22px 'Pirata One';color:var(--gold);display:block;margin-bottom:4px}
 #goals ul{list-style:none;padding:0;margin:0}
 #goals li{padding:3px 0 3px 26px;position:relative}
@@ -199,7 +222,6 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
   <div id="prompt"></div>
   <div id="toast"></div>
   <div id="status">
-    <div id="compass"><div class="strip"></div><div class="mark"></div></div>
     <div class="row"><span>Hız</span><span class="v" id="spd">0 knot</span></div>
     <div class="row"><span>Rüzgar <span id="windarrow">➤</span></span><span class="v" id="wnd">—</span></div>
     <div class="row"><span>Ana yelken</span><div class="meter" id="sm"><i></i></div></div>
