@@ -53,6 +53,7 @@ export function createWater(islands) {
   const N = 360, R = 1400;
   const pos = new Float32Array((N + 1) * (N + 1) * 3);
   const map = (u) => R * (0.08 * u + 0.92 * u * u * u);
+  const SNAP = map(2 / N) * 3; // merkezdeki ızgara aralığının 3 katı
   let o = 0;
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const u = (i / N) * 2 - 1, v = (j / N) * 2 - 1;
@@ -199,7 +200,8 @@ export function createWater(islands) {
     uniforms.uTime.value = time;
     uniforms.uAmp.value = sea.amp;
     uniforms.uCam.value.copy(cam);
-    uniforms.uOffset.value.set(Math.round(cam.x / 2) * 2, Math.round(cam.z / 2) * 2);
+    // ızgara, merkezdeki göz aralığının katlarıyla kayar: yakındaki dalgalar yerinden oynamaz
+    uniforms.uOffset.value.set(Math.round(cam.x / SNAP) * SNAP, Math.round(cam.z / SNAP) * SNAP);
   };
   return mesh;
 }

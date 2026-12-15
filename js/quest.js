@@ -46,7 +46,7 @@ export class Quest {
     this.items = [];
     this.phase = 'intro';
     this.quota = 300; this.delivered = 0;
-    this.dayLen = 16 * 60; this.dayT = 0;
+    this.dayLen = 25 * 60; this.dayT = 0;
     this.hasMap = false; this.mapOpen = false;
     this.hunters = []; this.hunterCool = 0; this.skullOnShip = false;
     this.nightCool = 20;

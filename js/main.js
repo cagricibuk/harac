@@ -97,6 +97,8 @@ const CHARS = [
   { id: 'Characters_Captain_Barbarossa', name: 'Barbarossa', note: 'Papağanlı kaptan' },
 ];
 
+const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sc = new THREE.Vector3();
+
 class Game {
   constructor(A) {
     this.A = A;
@@ -263,8 +265,13 @@ class Game {
       const locked = document.pointerLockElement === this.renderer.domElement;
       // kilit alınamazsa basılı tutup sürükleyerek bak
       if (locked || (this.playing && (e.buttons & 1))) {
+        // Chrome'un imleç kilidindeki sahte sıçramalarını ayıkla
+        const mx = e.movementX, my = e.movementY, big = Math.max(Math.abs(mx), Math.abs(my));
+        const avg = this.mouseAvg || 8;
+        if (locked && big > 160 && big > avg * 10) return;
+        this.mouseAvg = avg * 0.85 + big * 0.15;
         const k = this.settings.sensMul;
-        I.mx += e.movementX * k; I.my += e.movementY * k * (this.settings.v.invertY ? -1 : 1);
+        I.mx += mx * k; I.my += my * k * (this.settings.v.invertY ? -1 : 1);
       }
     });
     this.renderer.domElement.addEventListener('click', () => { if (this.playing && !document.pointerLockElement) this.lock(); });
@@ -289,7 +296,14 @@ class Game {
       else if (this.playing && !document.pointerLockElement) this.openPause();
     });
   }
-  lock() { try { const p = this.renderer.domElement.requestPointerLock(); p?.catch?.(() => {}); } catch { /* yok */ } }
+  // ham fare girişi (fare ivmesi ve sıçramalar olmadan); desteklenmezse normal kilit
+  lock() {
+    const el = this.renderer.domElement;
+    try {
+      const p = el.requestPointerLock({ unadjustedMovement: true });
+      p?.catch?.(() => { try { el.requestPointerLock()?.catch?.(() => {}); } catch { /* yok */ } });
+    } catch { try { el.requestPointerLock(); } catch { /* yok */ } }
+  }
 
   // Esc menüsü: tek başına oynarken oyun durur, çok oyunculuda arkada akar
   openPause() {
@@ -519,8 +533,17 @@ class Game {
     // ışık / su
     const c = this.camera.position;
     const sc = P.wideHelm() ? S.root.position : c;
-    this.sun.position.set(Math.round(sc.x) + this.sunDir.x * 60, this.sunDir.y * 60, Math.round(sc.z) + this.sunDir.z * 60);
-    this.sun.target.position.set(Math.round(sc.x), 0, Math.round(sc.z));
+    // gölge haritası: merkez ışık uzayında piksel ızgarasına hizalanır, gölgeler yürürken titremez
+    {
+      const sh = this.sun.shadow, cs = sh.camera;
+      const texel = (cs.right - cs.left) / sh.mapSize.x;
+      const d = this.sunDir, R = _sr.crossVectors(THREE.Object3D.DEFAULT_UP, d).normalize(), U = _su.crossVectors(d, R).normalize();
+      _sc.set(sc.x, 0, sc.z);
+      const a = Math.round(_sc.dot(R) / texel) * texel, b = Math.round(_sc.dot(U) / texel) * texel, dd = _sc.dot(d);
+      _sc.copy(R).multiplyScalar(a).addScaledVector(U, b).addScaledVector(d, dd);
+      this.sun.target.position.copy(_sc);
+      this.sun.position.copy(_sc).addScaledVector(d, 60);
+    }
     this.water.update(t, c);
     const under = c.y < waterHeight(c.x, c.z, t);
     if (under) this.scene.fog.color.set('#1d6f86'); else this.scene.fog.color.copy(this.fogCol);
