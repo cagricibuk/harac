@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { waterHeight } from './ocean.js';
 import { SHIP, K } from './ship.js';
+import { rollLoot } from './quest.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -362,6 +363,12 @@ export class Naval {
     const d = G.camera.position.distanceTo(p);
     G.sfx.woodHit?.(clamp(1.4 - d / 120, 0.2, 1.4));
   }
+  // bomba hasarı (kaptan uygular)
+  bombPirate(p, dmg) {
+    if (!this.auth) { this.G.net.send('pdmg', { id: p.id, dmg }); return; }
+    p.hp -= dmg; p.flash = 1;
+    if (p.hp <= 0 && p.sinkT <= 0) this.sinkPirate(p);
+  }
   hitPirate(p, b) {
     this.hitFx(b.p);
     p.flash = 1;
@@ -520,7 +527,7 @@ export class Naval {
     // yüzen ganimet
     const n = 2 + (Math.random() < 0.5 ? 1 : 0);
     for (let i = 0; i < n; i++) {
-      const kind = i === 0 && Math.random() < 0.6 ? 'chest' : 'bag';
+      const kind = i === 0 && Math.random() < 0.6 ? 'chest' : i === 1 ? rollLoot(Math.random, 2) : 'bag';
       const pos = p.pos.clone().add(V(rnd(-9, 9), 0, rnd(-9, 9)));
       pos.y = waterHeight(pos.x, pos.z, G.t);
       const it = Q.spawnItem(kind, pos, false, `p${p.id}${kind}${i}`);

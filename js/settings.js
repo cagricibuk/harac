@@ -11,7 +11,7 @@ const AUDIO = [
   ['ambient', 'Deniz ve rüzgâr', 150],
   ['ship', 'Gemi, adımlar ve işler', 150],
   ['combat', 'Dövüş', 150],
-  ['ui', 'Mako, altın ve bildirimler', 150],
+  ['ui', 'Barbarossa, altın ve bildirimler', 150],
   ['voice', 'Tayfanın sesi (sesli sohbet)', 200],
   ['mic', 'Mikrofonum (karşıya giden)', 200],
 ];

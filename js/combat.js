@@ -22,6 +22,20 @@ export const TYPES = {
   mako: { model: 'Characters_Mako', name: 'Mako', hp: 240, speed: 3.2, dmg: 24, reach: 2.5, windup: 0.75, scale: 1.4, poise: 2, fx: 'water', gold: [40, 60], moves: ['swing', 'slam'], cost: 2 },
 };
 export const TYPE_LIST = Object.keys(TYPES);
+// silahlar: yakın dövüş, ateşli, atılan. Nadirlik hasarı çarpar.
+export const WEAPONS = {
+  sword: { cls: 'melee', model: 'Weapon_Cutlass', scale: 0.95, dmg: 1, speed: 1, name: 'Pala' },
+  axe: { cls: 'melee', model: 'Weapon_Axe', scale: 1.05, dmg: 1.45, speed: 0.8, name: 'Balta' },
+  pistol: { cls: 'gun', model: 'Weapon_Pistol', scale: 0.36, dmg: 55, reload: 2.2, shells: 1, pellets: 1, spread: 0.015, range: 45, zoom: 14, name: 'Tabanca' },
+  rifle: { cls: 'gun', model: 'Weapon_Rifle', scale: 0.3, dmg: 105, reload: 2.8, shells: 1, pellets: 1, spread: 0.004, range: 95, zoom: 30, name: 'Tüfek' },
+  shotgun: { cls: 'gun', model: 'Weapon_DoubleShotgun', scale: 0.42, dmg: 20, reload: 2.6, shells: 2, pellets: 7, spread: 0.085, range: 20, zoom: 8, name: 'Çift namlulu' },
+  bomb: { cls: 'throw', model: 'Prop_Bomb', scale: 0.42, dmg: 150, radius: 5.5, name: 'Bomba' },
+};
+export const RARITY = [
+  { name: 'Sıradan', color: '#5fd068', mul: 1 },
+  { name: 'Nadir', color: '#4aa3ff', mul: 1.25 },
+  { name: 'Destansı', color: '#b45cff', mul: 1.55 },
+];
 const ANIM_LIST = ['Idle', 'Walk', 'Run', 'Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land'];
 const ONCE = new Set(['Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land']);
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -165,9 +179,15 @@ export class Combat {
     this.spawnPos = best || V(isl.x - 22, 0, isl.z + 8);
     this.spawnYaw = Math.atan2(-(isl.x - this.spawnPos.x), -(isl.z - this.spawnPos.z));
     // silah modelleri (viewmodel)
-    this.cutlass = A.clone('Weapon_Cutlass'); this.cutlass.scale.setScalar(0.95);
-    this.pistol = A.clone('Weapon_Pistol'); this.pistol.scale.setScalar(0.36);
-    for (const o of [this.cutlass, this.pistol]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
+    this.models = {};
+    for (const [k, w] of Object.entries(WEAPONS)) {
+      if (!A.models[w.model]) continue;
+      const o = A.clone(w.model); o.scale.setScalar(w.scale); o.visible = false;
+      o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
+      this.models[k] = o;
+    }
+    this.cutlass = this.models.sword; this.pistol = this.models.pistol;
+    this.shells = 1; this.bombs = [];
     this.wq = new THREE.Quaternion(); this.wp = V();
     this.ui();
   }
@@ -194,7 +214,7 @@ export class Combat {
     for (const b of this.bars) b.style.display = 'none';
   }
   attach(Pl) {
-    Pl.vmRoot.add(this.cutlass, this.pistol);
+    Pl.vmRoot.add(...Object.values(this.models));
     Pl.handOverride = (dt, L, R, walk) => this.hands(dt, L, R, walk);
     Pl.afterIK = () => this.placeWeapon();
   }
@@ -247,7 +267,7 @@ export class Combat {
     const G = this.G, Pl = G.player, cam = G.camera;
     if (I.w1 && Pl.tool !== 'sword') this.switchTo('sword');
     if (I.w2 && Pl.tool !== 'pistol') this.switchTo('pistol');
-    if (I.wheel && !Pl.locked && (Pl.tool === 'sword' || Pl.tool === 'pistol')) this.switchTo(this.weapon === 'sword' ? 'pistol' : 'sword');
+    if (I.wheel && !Pl.locked && WEAPONS[Pl.tool]) this.G.cycleWeapon?.(I.wheel);
 
     this.dodgeCool = Math.max(0, this.dodgeCool - dt);
     this.iframe = Math.max(0, this.iframe - dt);
@@ -265,7 +285,7 @@ export class Combat {
     } else {
       const armed = this.armed();
       if (I.dodge && !Pl.held && !Pl.locked) this.tryDodge(I);
-      if (armed) { if (this.weapon === 'sword') this.swordInput(dt, I); else this.pistolInput(dt, I); }
+      if (armed) { const c = this.W().cls; if (c === 'melee') this.swordInput(dt, I); else if (c === 'gun') this.pistolInput(dt, I); else this.throwInput(dt, I); }
       else { this.swing = null; this.blocking = false; this.charging = false; this.charge = 0; this.aim = 0; }
     }
 
@@ -273,7 +293,7 @@ export class Combat {
     if (!this.loaded) {
       this.reload -= dt;
       if (this.reload <= 0.6 && !this.clicked) { this.clicked = true; G.sfx.reloadClick?.(); }
-      if (this.reload <= 0) { this.loaded = true; this.clicked = false; }
+      if (this.reload <= 0) { this.loaded = true; this.clicked = false; this.shells = this.W().shells || 1; }
     }
     this.recoil = Math.max(0, this.recoil - dt * 5);
     this.muzzle.intensity = Math.max(0, this.muzzle.intensity - dt * 120);
@@ -284,7 +304,7 @@ export class Combat {
     Pl.camRoll = this.roll;
     this.fovKick *= Math.exp(-dt * 10);
     const base = G.settings?.v.fov ?? 72;
-    const fovT = (this.weapon === 'pistol' && this.aim > 0.5 ? base - 14 : base) + this.fovKick + (this.dodgeT > 0 ? 4 : 0);
+    const fovT = (this.W().cls === 'gun' && this.aim > 0.5 ? base - (this.W().zoom || 14) : base) + this.fovKick + (this.dodgeT > 0 ? 4 : 0);
     cam.fov += (fovT - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix();
 
     // jeton dağıtımı ve düşmanlar (çok oyunculuda yalnızca kaptan hesaplar, diğerleri kukla gösterir)
@@ -327,16 +347,19 @@ export class Combat {
 
     Pl.animOverride = this.swing ? { name: 'Sword' } : null;
     if (!this.testMode && this.dead <= 0 && this.hurtT <= 0 && !this.enemies.some((e) => !e.dead && this.onIsland(e.isl))) this.hp = Math.min(this.maxHp, this.hp + dt * 4);
+    this.updateBombs(dt);
     this.vfx.update(dt, cam);
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.hud(dt);
   }
 
-  armed() { const Pl = this.G.player; return (Pl.tool === 'sword' || Pl.tool === 'pistol') && !Pl.emote && !Pl.held && !Pl.locked && !Pl.inWater && !['rope', 'capstan', 'hammer', 'dig'].includes(Pl.activity.kind); }
+  W() { return WEAPONS[this.weapon] || WEAPONS.sword; }
+  rar() { return RARITY[this.G.inv?.[this.weapon] ?? 0]?.mul || 1; }
+  armed() { const Pl = this.G.player; return !!WEAPONS[Pl.tool] && (Pl.tool !== 'bomb' || (this.G.inv?.bombs || 0) > 0 || this.bombs.length > 0) && !Pl.emote && !Pl.held && !Pl.locked && !Pl.inWater && !['rope', 'capstan', 'hammer', 'dig'].includes(Pl.activity.kind); }
   switchTo(w) {
     if (this.swing && this.swing.t < this.swing.def.act[0]) this.swing = null;
     if (this.swing) return;
-    this.weapon = w; this.G.player.tool = w; this.blocking = false; this.charging = false; this.charge = 0;
+    this.weapon = w; this.G.player.tool = w; this.shells = this.loaded ? (WEAPONS[w]?.shells || 1) : 0; this.blocking = false; this.charging = false; this.charge = 0;
     this.G.sfx.draw?.();
   }
 
@@ -423,6 +446,9 @@ export class Combat {
 
   startSwing(def) {
     const Pl = this.G.player;
+    // balta: daha yavaş, daha ağır; nadirlik ve keskinlik yükseltmesi hasarı artırır
+    const W = this.W(), sp = W.speed || 1, up = 1 + 0.15 * (this.G.quest?.myUp?.('blade') || 0);
+    if (sp !== 1 || W.dmg !== 1 || this.rar() !== 1 || up !== 1) def = { ...def, dur: def.dur / sp, wind: (def.wind || 0) / sp, act: def.act.map((a) => a / sp), dmg: def.dmg * W.dmg * this.rar() * up, kb: (def.kb || 3) * (W.dmg > 1 ? 1.3 : 1) };
     this.swing = { def, t: 0, hit: new Set() };
     this.G.sfx.swoosh?.(def.heavy ? 1.4 : 1);
     this.rollV += (def.roll || 0) * 14;
@@ -463,41 +489,120 @@ export class Combat {
   }
 
   // ---------- tabanca ----------
+  // ---------- bomba ----------
+  throwInput(dt, I) {
+    this.throwT = Math.max(0, (this.throwT || 0) - dt);
+    if (I.lmbPressed && this.throwT <= 0 && (this.G.inv?.bombs || 0) > 0) this.throwBomb();
+  }
+  throwBomb() {
+    const G = this.G, cam = G.camera;
+    G.inv.bombs--; this.throwT = 0.45;
+    const dir = V(0, 0, -1).applyQuaternion(cam.quaternion);
+    const o = cam.position.clone().addScaledVector(dir, 0.6).add(V(0, -0.15, 0));
+    const v = dir.multiplyScalar(14).add(V(0, 4, 0));
+    if (G.player.mode === 'ship') v.add(G.ship.velocity);
+    this.spawnBomb(o, v, true);
+    G.sfx.swoosh?.(0.9);
+    if (this.net()) G.net.fx({ k: 'bomb', o: [r2(o.x), r2(o.y), r2(o.z)], v: [r2(v.x), r2(v.y), r2(v.z)] });
+    if ((G.inv.bombs || 0) <= 0) G.toast('Bomba bitti', 'Hazinelerden ya da dükkândan yenisini bul');
+  }
+  // mine: hasarı bu oyuncu hesaplar; diğerlerinde yalnızca görüntü
+  spawnBomb(o, v, mine) {
+    const m = this.A.clone('Prop_Bomb'); m.scale.setScalar(0.55); m.position.copy(o);
+    this.G.scene.add(m);
+    const spark = new THREE.PointLight('#ffb35c', 2, 4); m.add(spark);
+    this.bombs.push({ m, p: o.clone(), v: v.clone(), t: 1.9, mine, spark, rar: RARITY[this.G.inv?.bomb ?? 0].mul });
+  }
+  updateBombs(dt) {
+    const G = this.G;
+    for (const b of this.bombs) {
+      b.t -= dt; b.v.y -= 15 * dt; b.p.addScaledVector(b.v, dt);
+      const g = G.world.dungeonFloor?.(b.p) ?? G.world.groundHeight(b.p.x, b.p.z);
+      // gemi güvertesine de düşebilir
+      const lp = G.ship.root.worldToLocal(b.p.clone());
+      const onDeck = Math.abs(lp.z) < 4.6 && lp.x > -20 && lp.x < 12 && lp.y < 1.2 && lp.y > 0;
+      if (b.p.y < g + 0.15 || onDeck) {
+        if (!onDeck) b.p.y = g + 0.15;
+        b.v.multiplyScalar(0.45); b.v.y = Math.abs(b.v.y) * 0.3;
+      }
+      b.m.position.copy(b.p); b.m.rotation.x += dt * 6;
+      b.spark.intensity = 1.5 + Math.sin(b.t * 40);
+      if (Math.random() < dt * 30) this.vfx.burstSparks(b.p.clone().add(V(0, 0.3, 0)), { n: 1, color: '#ffc061', speed: 2, len: 0.1, life: 0.3, gravity: -2 });
+      if (b.t <= 0) { b.dead = true; this.explode(b); }
+    }
+    this.bombs = this.bombs.filter((b) => { if (b.dead) b.m.removeFromParent(); return !b.dead; });
+  }
+  explode(b) {
+    const G = this.G, p = b.p.clone(), R = WEAPONS.bomb.radius;
+    this.vfx.flash(p.clone().add(V(0, 0.5, 0)), { size: 3.2, color: '#ffcf6a', life: 0.18 });
+    this.vfx.ring(p.clone().add(V(0, 0.1, 0)), { size: R * 2, color: '#ffcf8a', life: 0.5, ground: true });
+    this.vfx.burstSparks(p, { n: 50, color: '#ffb347', speed: 16, len: 0.4 });
+    this.vfx.burstChunks(p, { n: 30, color: '#6b5a40', size: 0.12, speed: 8, up: 7 });
+    this.vfx.puff(p.clone().add(V(0, 0.6, 0)), { n: 22, color: '#55504a', size: 1.2, spread: 3, rise: 1.6, life: 2.4 });
+    const d = G.camera.position.distanceTo(p);
+    G.sfx.cannon?.(Math.max(0.15, 1 - d / 80));
+    G.shake = Math.max(G.shake, Math.max(0, 1 - d / 25));
+    if (!b.mine) return;
+    for (const e of this.enemies) {
+      if (e.dead || e.rise > 0) continue;
+      const dist = e.pos.distanceTo(p);
+      if (dist > R) continue;
+      const dir = V(e.pos.x - p.x, 0, e.pos.z - p.z).normalize();
+      this.damageEnemy(e, WEAPONS.bomb.dmg * b.rar * (1 - dist / R * 0.6), dir, { kb: 9, heavy: true, launch: true }, e.pos.clone().add(V(0, 1, 0)), dir);
+    }
+    // korsan gemisine isabet
+    for (const pr of G.naval?.pirates || []) {
+      if (pr.sinkT > 0) continue;
+      const l = pr.root.worldToLocal(p.clone());
+      if (Math.abs(l.z) < 6 && l.x > -21 && l.x < 13 && l.y > -2 && l.y < 4) G.naval.bombPirate?.(pr, 30 * b.rar);
+    }
+  }
   pistolInput(dt, I) {
     this.aim += ((I.rmb ? 1 : 0) - this.aim) * Math.min(1, dt * 12);
     if (I.lmbPressed) { if (this.loaded) this.fire(); else this.G.sfx.dryClick?.(); }
   }
   fire() {
-    const G = this.G, cam = G.camera;
-    this.loaded = false; this.reload = 2.2; this.recoil = 1;
-    G.sfx.gunshot?.();
-    G.shake = Math.max(G.shake, 0.35);
-    G.player.pitch += 0.045; this.rollV += 1.2; this.fovKick = 4;
+    const G = this.G, cam = G.camera, W = this.W();
+    const powder = G.quest?.myUp?.('powder') || 0;
+    this.shells = (this.shells || 1) - 1;
+    if (this.shells <= 0) { this.loaded = false; this.reload = W.reload * (1 - 0.15 * powder); }
+    this.recoil = 1;
+    G.sfx.gunshot?.(W.pellets > 1 ? 1.2 : 1);
+    G.shake = Math.max(G.shake, W.pellets > 1 ? 0.5 : 0.35);
+    G.player.pitch += W.pellets > 1 ? 0.07 : 0.045; this.rollV += 1.2; this.fovKick = 4;
     const origin = cam.position.clone();
     const dir = V(0, 0, -1).applyQuaternion(cam.quaternion);
-    if (this.aim < 0.5) dir.add(V(rnd(-0.015, 0.015), rnd(-0.015, 0.015), 0)).normalize();
-    const ray = new THREE.Ray(origin, dir);
-    let best = null, bestT = 45;
+    const right = V(1, 0, 0).applyQuaternion(cam.quaternion), upv = V(0, 1, 0).applyQuaternion(cam.quaternion);
     const pr = V(), ps = V();
-    for (const e of this.enemies) {
-      if (e.dead || e.rise > 0) continue;
-      const a = e.pos.clone().add(V(0, 0.35 * e.T.scale, 0)), b = e.pos.clone().add(V(0, 1.4 * e.T.scale, 0));
-      const d2 = ray.distanceSqToSegment(a, b, pr, ps);
-      if (d2 < (e.r * 1.15) ** 2) { const tt = pr.distanceTo(origin); if (tt < bestT) { bestT = tt; best = e; } }
+    const dmgBase = W.dmg * this.rar() * (1 + 0.1 * powder);
+    const hits = new Map();
+    for (let k = 0; k < W.pellets; k++) {
+      const spread = W.spread * (this.aim > 0.5 ? 0.5 : 1);
+      const d = dir.clone().addScaledVector(right, rnd(-spread, spread)).addScaledVector(upv, rnd(-spread, spread)).normalize();
+      const ray = new THREE.Ray(origin, d);
+      let best = null, bestT = W.range;
+      for (const e of this.enemies) {
+        if (e.dead || e.rise > 0) continue;
+        const a = e.pos.clone().add(V(0, 0.35 * e.T.scale, 0)), b = e.pos.clone().add(V(0, 1.4 * e.T.scale, 0));
+        const d2 = ray.distanceSqToSegment(a, b, pr, ps);
+        if (d2 < (e.r * 1.15) ** 2) { const tt = pr.distanceTo(origin); if (tt < bestT) { bestT = tt; best = e; } }
+      }
+      if (best) { const h = hits.get(best) || { n: 0, t: bestT, d }; h.n++; hits.set(best, h); }
+      else if (W.pellets > 1) { const end = origin.clone().addScaledVector(d, 12); this.vfx.burstSparks(end, { n: 2, color: '#e9d7a5', speed: 3, len: 0.1 }); }
     }
-    const right = V(1, 0, 0).applyQuaternion(cam.quaternion);
     const mz = origin.clone().addScaledVector(dir, 0.85).addScaledVector(right, 0.06 * (1 - this.aim)).add(V(0, -0.1, 0));
     this.muzzle.position.copy(mz); this.muzzle.intensity = 8;
     this.vfx.flash(mz, { size: 0.55, color: '#ffb347', life: 0.07 });
     if (this.net()) this.G.net.fx({ k: 'gun', o: [r2(mz.x), r2(mz.y), r2(mz.z)], d: [r2(dir.x), r2(dir.y), r2(dir.z)] });
     this.vfx.burstSparks(mz, { n: 12, color: '#ffc061', speed: 14, len: 0.3, dir, cone: 0.35, life: 0.18 });
     this.vfx.puff(mz.clone().addScaledVector(dir, 0.3), { n: 7, color: '#d9d6cf', size: 0.16, spread: 0.6, rise: 0.4, life: 1.1, vel: dir.clone().multiplyScalar(3) });
-    if (best) {
-      const hit = origin.clone().addScaledVector(dir, bestT);
-      const fall = bestT > 18 ? 0.6 : 1;
-      this.damageEnemy(best, 55 * fall, dir.clone().setY(0).normalize(), { kb: 5, heavy: true, stop: 0.05 }, hit, dir);
+    for (const [e, h] of hits) {
+      const hit = origin.clone().addScaledVector(h.d, h.t);
+      const fall = W.pellets > 1 ? 1 : (h.t > W.range * 0.4 ? 0.6 : 1);
+      this.damageEnemy(e, dmgBase * h.n * fall, dir.clone().setY(0).normalize(), { kb: W.pellets > 1 ? 4 + h.n : 5, heavy: true, stop: 0.05 }, hit, dir);
       this.hitstop = Math.max(this.hitstop, 0.05);
-    } else {
+    }
+    if (!hits.size) {
       const end = origin.clone().addScaledVector(dir, 30);
       const g = this.G.world.groundHeight(end.x, end.z);
       if (end.y < g + 0.5) this.vfx.puff(V(end.x, g, end.z), { n: 5, color: '#e9d7a5', size: 0.25 });
@@ -960,7 +1065,7 @@ export class Combat {
     const pf = V(-Math.sin(Pl.yaw), 0, -Math.cos(Pl.yaw));
     const facing = pf.dot(toN.clone().negate()) > 0.5;
     const guardPt = Pl.p.clone().add(V(0, 1.3, 0)).addScaledVector(pf, 0.8);
-    if (!unblockable && this.blocking && facing && this.weapon === 'sword') {
+    if (!unblockable && this.blocking && facing && this.W().cls === 'melee') {
       if (this.blockT < 0.42) {
         G.sfx.parry?.();
         this.float(guardPt.clone().add(V(0, 0.3, 0)), 'PARRY!', '#7fe3ff', true);
@@ -1021,9 +1126,20 @@ export class Combat {
   hands(dt, L, R, walk) {
     let pose, k = 18;
     const tool = this.G.player.tool;
-    if (tool !== 'sword' && tool !== 'pistol') { this.cutlass.visible = false; this.pistol.visible = false; return null; }
-    if (this.weapon === 'sword') {
-      this.cutlass.visible = true; this.pistol.visible = false;
+    for (const m of Object.values(this.models)) m.visible = false;
+    if (!WEAPONS[tool]) return null;
+    const cls = this.W().cls, model = this.models[this.weapon];
+    if (cls === 'throw') {
+      // bomba: sağ elde, atarken öne savrulur
+      if (model) model.visible = (this.G.inv?.bombs || 0) > 0;
+      const th = this.throwT > 0 ? Math.sin(Math.min(1, (0.45 - this.throwT) / 0.45) * Math.PI) : 0;
+      const p = V(0.2, -0.3 + walk * 0.012 + th * 0.18, -0.4 - th * 0.25);
+      this.wp.lerp(p, 1 - Math.exp(-20 * dt)); this.wq.identity();
+      R.copy(this.wp); L.set(-0.27, -0.62 + walk * 0.04, -0.28);
+      return { k: 22 };
+    }
+    if (cls === 'melee') {
+      if (model) model.visible = true;
       if (this.swing) {
         const s = this.swing, d = s.def, t = s.t;
         const [k0, k1, k2] = d.k.map((n) => SW[n]);
@@ -1048,10 +1164,10 @@ export class Combat {
       R.copy(this.wp);
       L.set(-0.27, -0.62 + walk * 0.04, -0.28);
     } else {
-      this.cutlass.visible = false; this.pistol.visible = true;
+      if (model) model.visible = true;
       let p, q;
       if (!this.loaded) {
-        const r = this.reload / 2.2;
+        const r = this.reload / (this.W().reload || 2.2);
         const u = Math.sin(clamp(1 - r, 0, 1) * Math.PI);
         p = PI.idle.p.clone().lerp(PI.reload.p, u); q = PI.idle.q.clone().slerp(PI.reload.q, u);
         L.set(-0.1 + u * 0.15, -0.4 + u * 0.05 + Math.sin(this.reload * 18) * 0.03 * u, -0.32);
@@ -1069,17 +1185,19 @@ export class Combat {
   }
   placeWeapon() {
     const Pl = this.G.player;
-    if (!this.armed() || Pl.external()) { this.cutlass.visible = false; this.pistol.visible = false; return; }
+    if (!this.armed() || Pl.external()) { for (const m of Object.values(this.models)) m.visible = false; return; }
     const end = Pl.bones.R.end.getWorldPosition(V());
-    const w = this.weapon === 'sword' ? this.cutlass : this.pistol;
+    const w = this.models[this.weapon]; if (!w) return;
+    const cls = this.W().cls;
     w.position.copy(end);
     w.quaternion.copy(this.wq);
-    if (this.weapon === 'pistol') w.position.add(V(0.01, 0.075, -0.05));
+    if (cls === 'gun') w.position.add(V(0.01, 0.075, -0.05));
+    else if (cls === 'throw') w.position.add(V(0, 0.02, -0.04));
     else w.position.add(V(0, -0.02, 0).applyQuaternion(this.wq));
     w.visible = w.visible && !Pl.thirdPerson;
     // pala izi: vuruş penceresinde bıçağın ucunu kaydet
     const s = this.swing;
-    if (this.weapon === 'sword' && s && s.t > s.def.wind * 0.5 && s.t < s.def.act[1] + 0.06 && !Pl.thirdPerson) {
+    if (this.W().cls === 'melee' && s && s.t > s.def.wind * 0.5 && s.t < s.def.act[1] + 0.06 && !Pl.thirdPerson) {
       w.updateMatrixWorld(true);
       this.vfx.trailPush(w.localToWorld(V(0, 1.05, 0)), w.localToWorld(V(0, 0.2, 0)));
     }
@@ -1137,10 +1255,13 @@ export class Combat {
     E.alive.textContent = this.enemies.filter((e) => !e.dead).length;
     E.god.textContent = this.god ? 'açık' : 'kapalı';
     E.hp.style.width = `${(this.hp / this.maxHp) * 100}%`; E.hpn.textContent = Math.ceil(this.hp);
-    const w = this.weapon === 'sword'
-      ? `Pala${this.blocking ? ' · blok' : ''}${this.charging ? (this.chargeFull ? ' · HAZIR' : ' · şarj') : ''}${this.swing ? ' · ' + this.swing.def.name : ''}`
-      : `Tabanca · ${this.loaded ? 'dolu' : 'doluyor…'}`;
-    if (E.weap._t !== w) { E.weap.textContent = w; E.weap._t = w; }
+    const Wd = this.W(), rr = RARITY[this.G.inv?.[this.weapon] ?? 0];
+    const nm = `<span style="color:${rr.color}">${rr.name} ${Wd.name}</span>`;
+    const w = Wd.cls === 'melee'
+      ? `${nm}${this.blocking ? ' · blok' : ''}${this.charging ? (this.chargeFull ? ' · HAZIR' : ' · şarj') : ''}${this.swing ? ' · ' + this.swing.def.name : ''}`
+      : Wd.cls === 'gun' ? `${nm} · ${this.loaded ? (Wd.shells > 1 ? `${this.shells}/${Wd.shells}` : 'dolu') : 'doluyor…'}`
+        : `${nm} · ${this.G.inv?.bombs || 0} adet`;
+    if (E.weap._t !== w) { E.weap.innerHTML = w; E.weap._t = w; }
     this.marker = Math.max(0, (this.marker || 0) - dt);
     E.hit.style.opacity = this.marker > 0 ? 1 : 0;
     E.vig.style.opacity = this.hurtT > 0 ? Math.min(1, this.hurtT * 1.6) : (this.hp < 30 ? 0.35 + Math.sin(performance.now() / 200) * 0.1 : 0);

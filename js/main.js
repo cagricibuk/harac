@@ -20,6 +20,7 @@ import { Radar } from './radar.js';
 import { Hold } from './hold.js';
 import { BodyProps } from './bodyprops.js';
 import { Wheel, makeMapItem, makeCompassItem, updateTools, TOOLS } from './tools.js';
+import { WEAPONS, RARITY } from './combat.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 const $ = (s) => document.querySelector(s);
@@ -39,7 +40,8 @@ const COMBAT_BYTES = 5100550;
 const COMBAT_FILES = ['Characters_Skeleton', 'Characters_Skeleton_Headless', 'Characters_Sharky', 'Characters_Mako', 'Weapon_Cutlass', 'Weapon_Pistol', 'Prop_Coins', 'UI_ChickenLeg'];
 
 // deniz savaşı modelleri (yalnızca GitHub Pages sürümünde ayrı .glb olarak)
-const SEA_FILES = ['Prop_Cannon', 'Prop_CannonBall', 'Ship_Small'];
+const SEA_FILES = ['Prop_Cannon', 'Prop_CannonBall', 'Ship_Small', 'Weapon_Axe', 'Weapon_Rifle', 'Weapon_DoubleShotgun', 'Prop_Bomb',
+  'UI_Gem_Blue', 'UI_Gem_Green', 'UI_Gem_Pink', 'Prop_Bottle_1', 'Prop_Bottle_2', 'Characters_Shark', 'Characters_Tentacle', 'Environment_House3'];
 
 // Modeller JSON paketlerinde (base64 GLB) geliyor
 async function loadPack(url, bytes, names, models, onProgress) {
@@ -95,11 +97,7 @@ async function loadAll(onProgress) {
   };
 }
 
-const CHARS = [
-  { id: 'Characters_Henry', name: 'Henry', note: 'Bandanalı tayfa' },
-  { id: 'Characters_Anne', name: 'Anne', note: 'Sarışın korsan' },
-  { id: 'Characters_Captain_Barbarossa', name: 'Barbarossa', note: 'Papağanlı kaptan' },
-];
+import { CHARS } from './chars.js';
 
 const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sc = new THREE.Vector3();
 
@@ -191,6 +189,8 @@ class Game {
     this.quest = new Quest(this, A);
     this.naval = new Naval(this, A);
     this.wheel = new Wheel(this);
+    // kişisel envanter (koşu boyunca kalır): silah → nadirlik, bomba sayısı
+    this.inv = { sword: 0, pistol: 0, bombs: 0 };
     this.radar = new Radar(this);
     this.ambar = new Hold(this, A);
     this.net = new Net(this);
@@ -210,6 +210,11 @@ class Game {
     }
     const g = this.A.models[CHARS[i].id];
     this.player = new Player(g, this.scene, this.vmScene, CHARS[i].name);
+    // renk varyantı: gövde ve birinci şahıs kollar
+    if (CHARS[i].tint) {
+      for (const m of this.player.bodyMats) { m.real = m.real.clone(); m.real.color = new THREE.Color(CHARS[i].tint); }
+      this.player.vm.traverse((o) => { if (o.isSkinnedMesh) o.material.color = new THREE.Color(CHARS[i].tint); });
+    }
     this.ship.root.add(this.player.body);
     const bucket = this.A.clone('Prop_Bucket'); bucket.scale.setScalar(0.42);
     const wdisc = new THREE.Mesh(new THREE.CircleGeometry(0.13, 20), new THREE.MeshStandardMaterial({ color: '#2fa6bf', roughness: 0.2 }));
@@ -244,11 +249,12 @@ class Game {
         case 'KeyM': if (down && this.mode === 'sail') this.quest.toggleMap(); break;
         case 'KeyZ': I.trimL = down; break;
         case 'Digit3': if (down) this.setTool('map'); break;
+        case 'Digit6': if (down) this.setTool('bomb'); break;
         case 'Digit4': if (down) this.setTool('compass'); break;
         case 'Digit5': if (down) this.setTool('hands'); break;
         case 'Tab': case 'KeyB': {
           const kind = e.code === 'Tab' ? 'tools' : 'emotes';
-          if (down && !this.wheel.open) this.wheel.show(kind);
+          if (down && !this.wheel.open) this.wheel.show(kind, kind === 'tools' ? this.toolList() : null);
           else if (!down && this.wheel.open === kind) {
             const r = this.wheel.close();
             if (r?.kind === 'tools') this.setTool(r.it.id);
@@ -257,8 +263,8 @@ class Game {
           break;
         }
         case 'KeyC': I.trimR = down; break;
-        case 'Digit1': if (down && this.mode === 'sail') I.w1 = true; break;
-        case 'Digit2': if (down && this.mode === 'sail') I.w2 = true; break;
+        case 'Digit1': if (down && this.mode === 'sail') this.cycleClass('melee'); break;
+        case 'Digit2': if (down && this.mode === 'sail') this.cycleClass('gun'); break;
         case 'KeyV': if (down) {
           const P = this.player;
           if (P.locked === 'wheel') { P.helmCam = !P.helmCam; this.helmPref = P.helmCam; }
@@ -378,13 +384,14 @@ class Game {
     if (mode === 'combat') {
       this.combat.enter();
       this.toast('Dövüş testi', 'N: dalga başlat · Z/X/C/B: tek düşman');
-    } else if (!this.introShown) { this.introShown = true; this.toast('Liman', 'İskeledeki Mako seni bekliyor'); }
+    } else if (!this.introShown) { this.introShown = true; this.toast('Liman', 'İskeledeki Barbarossa seni bekliyor'); }
   }
 
-  toast(big, small = '') {
+  toast(big, small = '', color = null) {
     const el = $('#toast');
     el.innerHTML = '';
     el.append(big);
+    el.style.color = color || '';
     if (small) { const s = document.createElement('small'); s.textContent = small; el.append(s); }
     el.style.opacity = 1; this.toastT = 3.5;
   }
@@ -606,7 +613,11 @@ class Game {
     if (this.mode === 'sail') this.updateGoals(t);
     this.hud(dt, tgt, ringP);
     // batma
-    if (S.sinking > 6.5 && !this.resetting) this.sinkReset();
+    if (S.sinking > 6.5 && !this.resetting) {
+      // seferde gemi batarsa koşu biter (dövüş testinde limana sürüklenir)
+      if (this.mode === 'sail' && this.quest.phase === 'hunt' && !this.net.client) this.quest.finish(false, 'sunk');
+      else if (this.mode !== 'sail') this.sinkReset();
+    }
     I.mx = 0; I.my = 0; I.ePressed = false; I.eReleased = false; I.jumpPressed = false;
     I.lmbPressed = false; I.lmbReleased = false; I.w1 = false; I.w2 = false; I.wheel = 0; I.dodge = false;
   }
@@ -637,15 +648,50 @@ class Game {
       vfx.burstSparks(o, { n: 12, color: '#ffc061', speed: 14, len: 0.3, dir: d, cone: 0.35, life: 0.18 });
       vfx.puff(o.clone().addScaledVector(d, 0.3), { n: 7, color: '#d9d6cf', size: 0.16, spread: 0.6, rise: 0.4, life: 1.1, vel: d.clone().multiplyScalar(3) });
       if (vol > 0.02) this.sfx.gunshot?.(vol);
+    } else if (m.k === 'bomb') {
+      this.combat.spawnBomb(o, new THREE.Vector3(...m.v), false);
     } else if (m.k === 'splash') {
       this.drops.emit(o, new THREE.Vector3(...m.v), 90, 1.6, 0.09, 1.4);
       if (vol > 0.02) this.sfx.throwWater?.();
     }
   }
+  // sahip olunan eşyalar (çark için)
+  toolList() {
+    const icons = { sword: '⚔', axe: '🪓', pistol: '✹', rifle: '➶', shotgun: '✸', bomb: '💣' };
+    const list = [];
+    for (const k of ['sword', 'axe', 'pistol', 'rifle', 'shotgun', 'bomb']) {
+      if (this.inv[k] === undefined) continue;
+      if (k === 'bomb' && !this.inv.bombs) continue;
+      const r = RARITY[this.inv[k]];
+      list.push({ id: k, icon: icons[k], name: `${WEAPONS[k].name}${k === 'bomb' ? ' ×' + this.inv.bombs : ''}`, color: r.color });
+    }
+    return [...list, ...TOOLS.filter((t) => !WEAPONS[t.id])];
+  }
+  owns(id) { return !WEAPONS[id] || (this.inv[id] !== undefined && (id !== 'bomb' || this.inv.bombs > 0)); }
+  cycleClass(cls) {
+    const own = Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === cls && this.owns(k));
+    if (!own.length) return;
+    const i = own.indexOf(this.player.tool);
+    this.setTool(own[(i + 1) % own.length]);
+  }
+  cycleWeapon(dir) {
+    const own = Object.keys(WEAPONS).filter((k) => this.owns(k));
+    const i = own.indexOf(this.player.tool);
+    this.setTool(own[(i + (dir > 0 ? 1 : own.length - 1)) % own.length]);
+  }
+  // hazineden silah/bomba: daha iyi nadirlikse eskisinin yerine geçer
+  addGear(w, r) {
+    const R = RARITY[r], name = `${R.name} ${WEAPONS[w].name}`;
+    if (w === 'bomb') { const n = [2, 3, 5][r]; this.inv.bombs = (this.inv.bombs || 0) + n; this.inv.bomb = Math.max(this.inv.bomb ?? 0, r); this.toast(`+${n} bomba`, `${R.name} · 6 ile seç`, R.color); }
+    else if (this.inv[w] === undefined || r > this.inv[w]) { this.inv[w] = r; this.toast(name, 'Yeni silah! Tab ile çarktan seç', R.color); this.setTool(w); }
+    else this.toast(name, 'Elindeki daha iyi', R.color);
+    this.sfx.pickup?.(); this.sfx.coin?.();
+  }
   setTool(id) {
     const P = this.player;
     if (P.tool === id) return;
-    if (id === 'sword' || id === 'pistol') this.combat.switchTo(id);
+    if (!this.owns(id)) { this.toast('Bu silah sende yok', 'Hazinelerde ya da dükkânda bulabilirsin'); return; }
+    if (WEAPONS[id]) this.combat.switchTo(id);
     else { P.tool = id; this.sfx.draw?.(); }
     const t = TOOLS.find((x) => x.id === id);
     if (t && P.held) this.toast(t.name, 'Önce elindekini bırak (Q)');
@@ -665,6 +711,28 @@ class Game {
     for (const l of this.combat.loot) l.obj.removeFromParent();
     this.combat.loot = [];
     this.quest = new Quest(this, this.A, seed);
+  }
+  // yeni gün: aynı koşu, artan taksit, yeni ada düzeni
+  newDay(carry) {
+    this.quest.dispose();
+    this.combat.clear();
+    this.naval.clear();
+    for (const l of this.combat.loot) l.obj.removeFromParent();
+    this.combat.loot = [];
+    const seed = this.net.active ? seedFrom(this.net.code + ':' + carry.day) : Math.floor(Math.random() * 1e9);
+    this.quest = new Quest(this, this.A, seed, carry);
+    // gemi limanda, onarılmış; tayfa güvertede
+    const P = this.player;
+    if (P.held === 'loot') this.quest.releaseLocal?.(); P.held = null;
+    if (P.mode === 'world') P.toShip(this.ship, SHIP.spawn.clone());
+    this.naval.dismount?.();
+    this.ship.reset(this.world.port.shipPos, this.world.port.shipYaw);
+    P.p.copy(SHIP.spawn); P.v.set(0, 0, 0); P.locked = null; P.activity = { kind: 'idle', t: 0 };
+    this.combat.hp = this.combat.maxHp; this.combat.dead = 0;
+    this.bucketLocal = SHIP.bucketSpot.clone(); this.deckBucket.position.copy(this.bucketLocal); this.ship.root.add(this.deckBucket);
+    this._dayK = undefined;
+    this.toast(`${carry.day}. gün`, `Barbarossa’nın yeni taksiti: ${this.quest.quota} altın`);
+    this.sfx.bell?.();
   }
   respawnOnShip() {
     const P = this.player;
@@ -755,7 +823,7 @@ class Game {
       this.drops.emit(p, new THREE.Vector3(0, 5, 0), 140, 4, 0.14, 1.6);
       this.toast('Kayaya çarptık!', 'Güvertede delikler var: tahtayla yamala, kovayla boşalt');
     }
-    if (ev.type === 'sinking') { this.toast('Gemi batıyor!', 'Mako bunu duymasın…'); this.sfx.sinkJingle(); }
+    if (ev.type === 'sinking') { this.toast('Gemi batıyor!', 'Batarsa koşu biter — su boşaltın!'); this.sfx.sinkJingle(); }
   }
 
   sinkReset() {

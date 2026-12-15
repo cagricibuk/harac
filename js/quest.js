@@ -5,6 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { waterHeight } from './ocean.js';
 import { SHIP } from './ship.js';
 import { Missions } from './missions.js';
+import { WEAPONS, RARITY } from './combat.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // tohumlu rastgele: aynı odadaki herkes aynı haritayı kurar
@@ -24,49 +25,77 @@ export const ITEMS = {
   bag: { model: 'Prop_GoldBag', name: 'Altın kesesi', value: 40, slow: 0.92, scale: 0.6, lift: 0.02, vm: { s: 0.32, p: [0.12, -0.42, -0.46], oneHand: true } },
 };
 
+// nadirlikli hazineler: mücevher (taşınır, teslim edilir) ve silah/bomba (anında envantere)
+const GEMS = [['UI_Gem_Green', 'Zümrüt', 60], ['UI_Gem_Blue', 'Safir', 130], ['UI_Gem_Pink', 'Ametist', 250]];
+GEMS.forEach(([model, name, value], r) => { ITEMS['gem' + r] = { model, name, value, slow: 0.97, scale: 0.55, lift: 0.35, rar: r, vm: { s: 0.4, p: [0.12, -0.34, -0.45], oneHand: true } }; });
+for (const w of ['axe', 'rifle', 'shotgun', 'bomb']) for (let r = 0; r < 3; r++) {
+  ITEMS[`${w}${r}`] = { model: WEAPONS[w].model, name: `${RARITY[r].name} ${WEAPONS[w].name}`, value: 0, slow: 1, scale: w === 'rifle' ? 0.6 : w === 'bomb' ? 0.8 : 0.9, lift: 0.25, rar: r, gear: w, vm: { s: 0.3, p: [0.1, -0.4, -0.5], oneHand: true } };
+}
+// zorluk kademesine göre zar: %55 mücevher, %45 silah; nadirlik ağırlıkları
+const RAR_W = [[70, 25, 5], [50, 38, 12], [35, 45, 20], [20, 45, 35]];
+export function rollLoot(rand, tier) {
+  const w = RAR_W[Math.min(3, tier)], x = rand() * 100;
+  const r = x < w[0] ? 0 : x < w[0] + w[1] ? 1 : 2;
+  if (rand() < 0.55) return 'gem' + r;
+  const y = rand();
+  return (y < 0.3 ? 'axe' : y < 0.55 ? 'rifle' : y < 0.8 ? 'shotgun' : 'bomb') + r;
+}
+
 const LINES = {
   intro: [
-    'Vay vay… borçlu tayfam sonunda uyanmış.',
-    'Gün batana kadar bana 800 altın getireceksiniz. Getirmezseniz iskeleden yürürsünüz.',
+    'Vay vay… borçlu tayfam sonunda uyanmış. Ben Barbarossa, alacaklınız!',
+    'Borcunuzu günlük taksitlerle ödeyeceksiniz. Bugünkü taksit 800 altın. Ödeyemezseniz iskeleden yürürsünüz.',
     'Al şu haritayı (M). Dört adada iş var, hangisinden başlayacağınız size kalmış.',
     'Palmiye kolaydır: X’i kazın. Kafatası Adası’nda totemler, Fırtına Burnu’nda sönmüş bir işaret ateşi var.',
     'Uçurum Adası’nın mağarasında Kemik Kaptan’ın hazinesi yatar. Yazıtları okumadan kapıyı açamazsınız. Hah!',
   ],
   idle: ['Altın kokusu alamıyorum. Hadi!', 'Güneş seni beklemiyor.', 'Teslim etmek istiyorsan elinde bir şey olsun.'],
   thanks: ['Hmm… fena değil.', 'Bu bir başlangıç.', 'Şimdi konuşuyoruz!', 'Kokusu bile güzel.'],
-  win: ['Haraç tamam. Bu seferlik paçayı kurtardınız.'],
+  win: ['Taksit tamam. Fazlası kasanıza; limandaki dükkânda harcayın.'],
   lose: ['Güneş battı, kesem boş. İskeleye buyurun!'],
+  sunk: ['Gemiyi batırdınız mı?! Borcunuz da sizinle dibe!'],
 };
 
-function makeBeam() {
-  const g = new THREE.CylinderGeometry(0.35, 0.6, 26, 10, 1, true); g.translate(0, 13, 0);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffd76a', transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+function makeBeam(color = '#ffd76a', h = 26) {
+  const g = new THREE.CylinderGeometry(0.3, 0.5, h, 10, 1, true); g.translate(0, h / 2, 0);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
   m.renderOrder = 3;
   return m;
 }
+function gearInfo(d) {
+  const W = WEAPONS[d.gear], m = RARITY[d.rar].mul;
+  if (W.cls === 'melee') return `hasar ×${(W.dmg * m).toFixed(2)}`;
+  if (W.cls === 'gun') return `${Math.round(W.dmg * m)}${W.pellets > 1 ? '×' + W.pellets : ''} hasar`;
+  return `${[2, 3, 5][d.rar]} adet · ${Math.round(W.dmg * m)} hasar`;
+}
 const P_held = (G, it) => G.player.held === 'loot' && G.player.heldItem === it;
 
+export const quotaFor = (day) => Math.round(800 * 1.35 ** (day - 1) / 50) * 50;
+
 export class Quest {
-  constructor(game, A, seed = Math.floor(Math.random() * 1e9)) {
+  constructor(game, A, seed = Math.floor(Math.random() * 1e9), carry = {}) {
     this.G = game; this.A = A; this.seed = seed;
     this.rand = mulberry(seed);
     const W = game.world;
     this.objs = []; // dispose için
     this.pend = new Map(); this.clock = 0; // istemci: yanıt beklenen ganimetler
     this.items = [];
-    this.phase = 'intro';
-    this.quota = 800; this.delivered = 0;
+    // koşu: gün gün artan taksit; teslim edilen altın aynı zamanda dükkân kasasına girer
+    this.day = carry.day || 1; this.wallet = carry.wallet || 0; this.total = carry.total || 0;
+    this.up = carry.up || { ship: { hull: 0, sail: 0, cannon: 0, bucket: 0 }, p: {} };
+    this.phase = this.day > 1 ? 'hunt' : 'intro';
+    this.quota = quotaFor(this.day); this.delivered = 0;
     this.dayLen = 60 * 60; this.dayT = 0;
-    this.hasMap = false; this.mapOpen = false;
+    this.hasMap = this.day > 1; this.mapOpen = false;
     this.hunters = []; this.hunterCool = 0; this.skullOnShip = false;
     this.nightCool = 30;
     this.talkQ = []; this.talkT = 0;
     this.goldTriggered = false;
 
-    // Mako
-    const g = A.models.Characters_Mako;
+    // patron: Barbarossa (alacaklı)
+    const g = A.models.Characters_Captain_Barbarossa;
     this.mako = SkeletonUtils.clone(g.scene);
-    this.mako.scale.setScalar(1.35);
+    this.mako.scale.setScalar(1.3);
     this.mako.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     this.mako.position.copy(W.port.mako);
     this.mako.rotation.y = Math.atan2(W.port.u.x, W.port.u.z);
@@ -118,6 +147,14 @@ export class Quest {
     this.revealT = 0;
 
     this.missions = new Missions(this);
+    // adalara dağılmış nadirlikli hazineler
+    const N = W.named, spots = [[N.palm, 2, 0], [N.skull, 3, 1], [N.bar, 3, 1], [N.big, 2, 3]];
+    let li = 0;
+    for (const [isl, n, tier] of spots) for (let i = 0; i < n; i++) this.spawnItem(rollLoot(this.rand, tier), this.pickSpot(isl, 0.15, 0.85, 2), true, 'loot' + li++);
+    // zindanın hazine odasında kesin bir destansı
+    const d = this.missions.O;
+    const epic = this.spawnItem(['axe2', 'rifle2', 'shotgun2', 'gem2'][Math.floor(this.rand() * 4)], d.clone().add(V(90.5, 0, 0)), false, 'loot' + li++);
+    epic.pos.y = -25; this.place(epic);
     this.ui();
   }
 
@@ -247,6 +284,12 @@ export class Quest {
     P.activity = { kind: 'grab', t: 0 };
     G.sfx.pickup(); if (it.def.slow < 0.8) G.sfx.heavy?.();
   }
+  // silah/bomba: anında envantere; dünyadan kalkar
+  takeGear(it) {
+    this.G.addGear(it.def.gear, it.def.rar);
+    this.removeItem(it); this.dirty = true;
+    if (!this.auth()) { this.pend.set(it.id, this.clock); this.G.net.send('q', { a: 'take', id: it.id }); }
+  }
   releaseLocal() {
     const P = this.G.player;
     P.held = null; P.heldItem = null; P.carry = 1;
@@ -321,11 +364,18 @@ export class Quest {
     // Mako
     list.push({
       id: 'mako', world: this.mako.position.clone().add(V(0, 1.6, 0)), r: 1.2, reach: 3.8,
-      text: this.phase === 'intro' ? '<b>[E]</b> Mako ile konuş'
+      text: this.phase === 'intro' ? '<b>[E]</b> Barbarossa ile konuş'
         : P.held === 'loot' ? `<b>[E]</b> Teslim et: ${P.heldItem.def.name} <b>+${P.heldItem.def.value}</b>`
-          : G.combat.gold > 0 ? `<b>[E]</b> Kesendeki <b>${G.combat.gold}</b> altını ver` : '<b>[E]</b> Mako',
+          : G.combat.gold > 0 ? `<b>[E]</b> Kesendeki <b>${G.combat.gold}</b> altını ver` : '<b>[E]</b> Barbarossa',
       press: () => this.talk(),
     });
+    if (this.phase === 'hunt' && this.delivered >= this.quota && !P.held && G.combat.gold <= 0) {
+      list.push({
+        id: 'endday', world: this.mako.position.clone().add(V(0, 0.9, 0)), r: 1.4, reach: 3.8, holdable: true,
+        text: `<b>[E basılı]</b> Günü bitir → ${this.day + 1}. gün (taksit ${quotaFor(this.day + 1)})`,
+        hold: (dt, h) => { h.p = (h.p || 0) + dt / 1.5; if (h.p >= 1 && !h.done) { h.done = true; if (this.auth()) this.nextDay(); else G.net.send('q', { a: 'endday' }); } return h.p; },
+      });
+    }
     // kazı
     if (!this.dug && !this.digSent && P.mode === 'world' && !P.held) {
       list.push({
@@ -352,7 +402,11 @@ export class Quest {
       for (const it of this.items) {
         if (it.where === 'held' || it.rising > 0.3) continue;
         if (it === this.skull && it.onPedestal && !this.missions?.st.td) { list.push({ id: 'sealed', world: it.obj.position.clone().add(V(0, 0.3, 0)), r: 1, reach: 3.2, text: 'Kafatası mühürlü: totemleri tabletteki sırayla uyandır' }); continue; }
-        const e = { id: it, r: 0.7, reach: 3.0, text: `<b>[E]</b> ${it.def.name} al <b>(${it.def.value})</b>`, press: () => this.pickUp(it) };
+        const col = it.def.rar !== undefined ? RARITY[it.def.rar].color : null;
+        const nm = col ? `<span style="color:${col}">${it.def.name}</span>` : it.def.name;
+        const e = it.def.gear
+          ? { id: it, r: 0.8, reach: 3.0, text: `<b>[E]</b> Al: ${nm} <small>(${gearInfo(it.def)})</small>`, press: () => this.takeGear(it) }
+          : { id: it, r: 0.7, reach: 3.0, text: `<b>[E]</b> ${nm} al <b>(${it.def.value})</b>`, press: () => this.pickUp(it) };
         if (it.where === 'ship') e.local = it.pos.clone().add(V(0, 0.35, 0));
         else e.world = it.obj.position.clone().add(V(0, 0.3, 0));
         list.push(e);
@@ -425,33 +479,44 @@ export class Quest {
       this.removeItem(it);
     }
     const gain = (it ? it.def.value : 0) + (gold || 0);
-    this.delivered += gain;
+    this.delivered += gain; this.wallet += gain; this.total += gain;
     this.dirty = true;
+    if (this.delivered >= this.quota && this.delivered - gain < this.quota) { this.G.toast('Taksit tamam!', 'Barbarossa’ya gidip günü bitirebilirsin'); this.G.sfx.fixDone?.(); }
     if (by) {
       const r = this.G.net.remotes.get(by);
       this.G.toast(`${r ? r.name : 'Tayfa'} teslim etti`, `+${gain} altın · ${Math.min(this.delivered, this.quota)}/${this.quota}`);
       this.makoActs.Yes?.reset().setLoop(THREE.LoopOnce, 1).play();
     }
-    if (this.delivered >= this.quota && this.phase === 'hunt') this.finish(true);
+  }
+  // kaptan: günü bitir → yeni gün (aynı koşu)
+  nextDay() {
+    if (this.phase !== 'hunt' || this.delivered < this.quota) return;
+    this.phase = 'next'; this.dirty = true;
+    const carry = { day: this.day + 1, wallet: this.wallet, total: this.total, up: this.up };
+    if (this.G.net?.active) this.G.net.sendQuestNow?.();
+    this.G.newDay(carry);
   }
 
   // ---- ağ ----
   // kaptan → herkes: sefer durumu
   snapshot() {
     return {
-      seed: this.seed, ph: this.phase, dl: this.delivered, dt: r2(this.dayT), dug: this.dug ? 1 : 0, gt: this.goldTriggered ? 1 : 0, so: this.skullOnShip ? 1 : 0,
+      seed: this.seed, ph: this.phase, dl: this.delivered, day: this.day, wal: this.wallet, tot: this.total, up: this.up, why: this.why, dt: r2(this.dayT), dug: this.dug ? 1 : 0, gt: this.goldTriggered ? 1 : 0, so: this.skullOnShip ? 1 : 0,
       it: this.items.map((it) => [it.id, it.where, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.float ? 1 : 0, it.onPedestal ? 1 : 0, it.holder, it.kind]),
       ms: this.missions.snapshot(),
     };
   }
   applySnapshot(s) {
     const G = this.G, me = this.me(), now = this.clock;
+    // yeni gün: kaptan bir sonraki güne geçti
+    if (s.day > this.day) { G.newDay({ day: s.day, wallet: s.wal, total: s.tot, up: s.up }); return; }
+    if (s.wal !== undefined) this.wallet = s.wal; if (s.tot !== undefined) this.total = s.tot; if (s.up) this.up = s.up;
     this.dayT = s.dt; this.goldTriggered = !!s.gt; this.skullOnShip = !!s.so;
     if (s.dl > this.delivered || !this.pend.size) this.delivered = s.dl;
     if (s.dug && !this.dug) this.unearthFx();
     if (s.ph !== this.phase) {
-      if (s.ph === 'hunt' && this.phase === 'intro') { this.hasMap = true; this.phase = 'hunt'; G.toast('Mako haritayı verdi', 'M ile haritaya bak'); }
-      else if (s.ph === 'won' || s.ph === 'lost') this.finish(s.ph === 'won');
+      if (s.ph === 'hunt' && this.phase === 'intro') { this.hasMap = true; this.phase = 'hunt'; G.toast('Barbarossa haritayı verdi', 'M ile haritaya bak'); }
+      else if (s.ph === 'lost') this.finish(false, s.why);
     }
     const ids = new Set();
     this.missions.applySnapshot(s.ms);
@@ -484,11 +549,13 @@ export class Quest {
   onAction(m, from) {
     const it = m.id ? this.items.find((i) => i.id === m.id) : null;
     switch (m.a) {
-      case 'talk': if (this.phase === 'intro') { this.phase = 'hunt'; this.hasMap = true; this.dirty = true; this.G.toast('Mako haritayı verdi', 'M ile haritaya bak'); } break;
+      case 'talk': if (this.phase === 'intro') { this.phase = 'hunt'; this.hasMap = true; this.dirty = true; this.G.toast('Barbarossa haritayı verdi', 'M ile haritaya bak'); } break;
       case 'pick': if (it) this.applyPick(it, from); this.dirty = true; break;
       case 'drop': if (it && (it.where !== 'held' || it.holder === from)) this.applyDrop(it, m.w, V(...m.p), !!m.f); this.dirty = true; break;
       case 'deliver': if (this.phase === 'hunt') this.applyDeliver(it && it.holder === from ? it : null, m.gold || 0, from); break;
       case 'unearth': this.unearth(); break;
+      case 'endday': this.nextDay(); break;
+      case 'take': if (it && it.where !== 'gone') { this.removeItem(it); this.dirty = true; } break;
       case 'm': this.missions.apply(m.op, m.arg, from); break;
       case 'hook': if (it && it.where === 'world') this.applyDrop(it, 'ship', V(...m.p), false); break;
     }
@@ -509,16 +576,16 @@ export class Quest {
     this.talkT = 4.5;
   }
 
-  finish(win) {
+  finish(win, why = 'sunset') {
     const G = this.G;
-    this.phase = win ? 'won' : 'lost';
+    if (this.phase === 'lost') return;
+    this.phase = win ? 'won' : 'lost'; this.why = why;
     this.dirty = true;
-    this.say(win ? LINES.win : LINES.lose);
+    this.say(why === 'sunk' ? LINES.sunk : LINES.lose);
     const el = $('#end');
-    el.querySelector('h2').textContent = win ? 'Haraç ödendi!' : 'İskeleden yürü!';
-    el.querySelector('p').textContent = win
-      ? `${this.delivered} altın teslim ettin, güneş batmadan ${Math.round((this.dayLen - this.dayT) / 60)} dk önce. Mako şimdilik memnun.`
-      : `Güneş battı. Teslim edilen: ${this.delivered} / ${this.quota} altın.`;
+    el.querySelector('h2').textContent = why === 'sunk' ? 'Gemi battı!' : 'İskeleden yürü!';
+    el.querySelector('p').innerHTML = `${why === 'sunk' ? 'Gemi dibi boyladı, koşu bitti.' : `Güneş battı; taksit eksik kaldı (${this.delivered} / ${this.quota}).`}<br>`
+      + `<b>${this.day - 1}</b> gün taksit ödendi · toplam <b>${this.total}</b> altın teslim edildi.`;
     setTimeout(() => { el.style.display = 'flex'; document.exitPointerLock?.(); G.playing = false; }, 1800);
     if (win) G.sfx.fixDone(); else G.sfx.sinkJingle();
   }
@@ -542,16 +609,16 @@ export class Quest {
     const auth = this.auth();
     if (this.phase === 'hunt') {
       this.dayT += dt;
-      if (auth && this.dayT >= this.dayLen) this.finish(false);
+      if (auth && this.dayT >= this.dayLen) { if (this.delivered >= this.quota) this.nextDay(); else this.finish(false, 'sunset'); }
     }
     G.setDaylight(Math.min(1, this.dayT / this.dayLen));
     // ganimetler: yükselen sandık, yüzen ganimet, kafatası parlaması
     for (const it of this.items) {
       if (it.rising > 0) { it.rising = Math.max(0, it.rising - dt * 1.2); it.obj.position.y = it.pos.y + it.def.lift - it.rising; }
       if (it.where === 'world' && it.float) { it.obj.position.y = waterHeight(it.pos.x, it.pos.z, t) - 0.15; it.obj.rotation.z = Math.sin(t * 1.3) * 0.15; }
-      // denizdeki ganimet: uzaktan görünen altın ışık sütunu
-      const beam = it.where === 'world' && it.float;
-      if (beam && !it.beam) { it.beam = makeBeam(); this.G.scene.add(it.beam); }
+      // denizdeki ganimet ve nadirlikli eşyalar: uzaktan görünen ışık sütunu (nadirlik renginde)
+      const beam = it.where === 'world' && (it.float || it.def.rar !== undefined);
+      if (beam && !it.beam) { it.beam = makeBeam(it.def.rar !== undefined ? RARITY[it.def.rar].color : '#ffd76a', it.float ? 26 : 9); this.G.scene.add(it.beam); }
       if (it.beam) {
         if (!beam) { it.beam.removeFromParent(); it.beam = null; }
         else { it.beam.position.set(it.pos.x, it.obj.position.y, it.pos.z); it.beam.material.opacity = 0.22 + Math.sin(t * 3) * 0.06; }
@@ -610,7 +677,7 @@ export class Quest {
   ui() {
     if (document.getElementById('talk')) return;
     const talk = document.createElement('div'); talk.id = 'talk';
-    talk.innerHTML = '<b>Mako</b><p></p>';
+    talk.innerHTML = '<b>Barbarossa</b><p></p>';
     const map = document.createElement('div'); map.id = 'map';
     map.innerHTML = '<canvas width="760" height="560"></canvas><small>M: kapat</small>';
     const end = document.createElement('div'); end.id = 'end';
@@ -620,7 +687,7 @@ export class Quest {
     document.body.append(end);
   }
   toggleMap() {
-    if (!this.hasMap) { this.G.toast('Haritan yok', 'Önce iskeledeki Mako ile konuş'); return; }
+    if (!this.hasMap) { this.G.toast('Haritan yok', 'Önce iskeledeki Barbarossa ile konuş'); return; }
     this.mapOpen = !this.mapOpen;
     $('#map').style.display = this.mapOpen ? 'flex' : 'none';
     if (this.mapOpen) { this.drawMap(); this.G.sfx.sail(); }
@@ -631,9 +698,10 @@ export class Quest {
     const mm = Math.floor(left / 60), ss = Math.floor(left % 60).toString().padStart(2, '0');
     const done = (b) => (b ? 'ok' : '');
     const lines = [];
-    if (this.phase === 'intro') lines.push(['', 'İskeledeki Mako ile konuş']);
+    if (this.phase === 'intro') lines.push(['', 'İskeledeki Barbarossa ile konuş']);
     else {
-      lines.push(['info', `Teslim: <b>${this.delivered} / ${this.quota}</b> altın`]);
+      lines.push(['info', `<b>${this.day}. gün</b> · taksit <b>${Math.min(this.delivered, this.quota)} / ${this.quota}</b>${this.delivered >= this.quota ? ' ✓' : ''}`]);
+      lines.push(['info', `Kasa: <b>${this.wallet}</b> altın <small>(dükkânda harca)</small>`]);
       lines.push(['info', `Gün batımına: <b>${mm}:${ss}</b>`]);
       if (G.combat.gold > 0) lines.push(['info', `Kesende: <b>${G.combat.gold}</b> altın`]);
       const Gl = G.goals;
@@ -652,7 +720,7 @@ export class Quest {
         lines.push([st === 2 ? 'ok' : k === here ? 'here' : 'isl', `${name} <small>· ${tag}</small>${st === 1 ? ' <small>· sürüyor</small>' : ''}`]);
         if (k === here && st !== 2) for (const [c, t] of M.lines(k)) lines.push([c + ' sub', t]);
       }
-      lines.push(['info', 'Ganimeti gemiyle limana getir, Mako’ya teslim et']);
+      lines.push(['info', 'Ganimeti gemiyle limana getir, Barbarossa’ya teslim et']);
     }
     const html = `<b>Haraç</b><ul>${lines.map(([c, t]) => `<li class="${c}">${t}</li>`).join('')}</ul>`;
     const el = $('#goals');
@@ -701,7 +769,7 @@ export class Quest {
       g.fillStyle = '#ead6a6'; g.fillRect(0, 0, cv.width, cv.height);
       g.fillStyle = '#4a2f12'; g.font = '40px "Pirata One", serif'; g.textAlign = 'center';
       g.fillText('Boş parşömen', cv.width / 2, cv.height / 2 - 10);
-      g.font = '24px Nunito, sans-serif'; g.fillText('Haritayı Mako’dan al', cv.width / 2, cv.height / 2 + 30);
+      g.font = '24px Nunito, sans-serif'; g.fillText('Haritayı Barbarossa’dan al', cv.width / 2, cv.height / 2 + 30);
       return;
     }
     const W = cv.width, H = cv.height, G = this.G;
@@ -783,6 +851,6 @@ export class Quest {
     g.fillText('K', cx, cy - 36); g.fillText('G', cx, cy + 48); g.fillText('D', cx + 44, cy + 6); g.fillText('B', cx - 44, cy + 6);
     g.beginPath(); g.moveTo(cx, cy - 26); g.lineTo(cx - 6, cy); g.lineTo(cx + 6, cy); g.closePath(); g.fill();
     g.fillStyle = '#4a2f12'; g.font = '26px "Pirata One", serif'; g.textAlign = 'left';
-    g.fillText('Mako’nun haritası', 24, H - 22);
+    g.fillText('Barbarossa’nın haritası', 24, H - 22);
   }
 }

@@ -60,7 +60,7 @@ export class Radar {
   }
   collect(me) {
     const G = this.G, Q = G.quest, S = G.ship, P = G.player, list = [];
-    list.push({ p: Q.mako.position, icon: '⚓', cls: 'mako', name: 'Mako' });
+    list.push({ p: Q.mako.position, icon: '⚓', cls: 'mako', name: 'Barbarossa' });
     if (P.mode !== 'ship') list.push({ p: S.root.position, icon: '⛵', cls: 'ship', name: 'Gemi' });
     if (G.net?.active) for (const r of G.net.remotes.values()) if (r.has) { const w = r.worldPos(); if (w.distanceTo(me) > 6) list.push({ p: w, icon: '●', cls: 'crew', name: r.name }); }
     for (const p of G.naval.pirates) {

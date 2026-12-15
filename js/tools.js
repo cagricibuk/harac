@@ -78,15 +78,15 @@ export class Wheel {
     document.getElementById('hud').append(el);
     this.el = el;
   }
-  show(kind) {
-    const items = kind === 'tools' ? TOOLS : EMOTES;
+  show(kind, list = null) {
+    const items = list || (kind === 'tools' ? TOOLS : EMOTES);
     this.open = kind; this.items = items; this.sel = -1; this.vec.set(0, 0, 0);
     const ring = this.el.querySelector('.wring'); ring.innerHTML = '';
     items.forEach((it, i) => {
       const a = (i / items.length) * Math.PI * 2 - Math.PI / 2;
       const d = document.createElement('div'); d.className = 'wslot';
       d.style.left = `${50 + Math.cos(a) * 38}%`; d.style.top = `${50 + Math.sin(a) * 38}%`;
-      d.innerHTML = `<span class="wi">${it.icon}</span><small>${it.key ? it.key + ' · ' : ''}${it.name}</small>`;
+      d.innerHTML = `<span class="wi">${it.icon}</span><small${it.color ? ` style="color:${it.color}"` : ''}>${it.key ? it.key + ' · ' : ''}${it.name}</small>`;
       ring.append(d);
     });
     this.el.querySelector('.wtitle').textContent = kind === 'tools' ? 'Eşyalar' : 'Emotelar';

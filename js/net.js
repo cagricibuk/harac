@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { SHIP } from './ship.js';
+import { CHARS } from './chars.js';
 import { BodyProps, TOOL_CODES, HELD_CODES } from './bodyprops.js';
 
 const APP_ID = 'harac.cagricibuk.github.io';
@@ -81,7 +82,7 @@ export class Net {
     [this.sendCtrl, R._c] = R.makeAction('ctrl');
     // sefer ve dövüş
     const acts = {};
-    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take', 'fire', 'ps', 'hurt', 'fx']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
+    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take', 'fire', 'ps', 'hurt', 'fx', 'pdmg']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
     this.acts = acts;
     R._h((d, id) => this.onHello(d, id));
     R._p((d, id) => this.remotes.get(id)?.target(d, this.G));
@@ -119,6 +120,7 @@ export class Net {
       case 'fire': if (this.isHost) G.naval.remoteFire(d, id); break;
       case 'ps': if (fromHost) G.naval.applySnapshot(d); break;
       case 'fx': G.remoteFx?.(d, id); break;
+      case 'pdmg': if (this.isHost) { const p = G.naval.pirates.find((q) => q.id === d.id); if (p) G.naval.bombPirate(p, d.dmg); } break;
       case 'hurt': if (fromHost && G.combat.dead <= 0) G.combat.hurt(d.dmg, new THREE.Vector3(d.d[0], 0, d.d[1]), false); break;
     }
   }
@@ -342,7 +344,6 @@ export class Net {
 }
 
 // ---- uzak oyuncu avatarı ----
-const CHAR_IDS = ['Characters_Henry', 'Characters_Anne', 'Characters_Captain_Barbarossa'];
 class Remote {
   constructor(G, id, name, ch, slot) {
     this.G = G; this.id = id; this.slot = slot;
@@ -356,11 +357,12 @@ class Remote {
     this.name = name; this.ch = ch;
     const parent = this.body?.parent;
     this.body?.removeFromParent();
-    const g = G.A.models[CHAR_IDS[ch] || CHAR_IDS[0]];
+    const C = CHARS[ch] || CHARS[0];
+    const g = G.A.models[C.id];
     this.body = SkeletonUtils.clone(g.scene);
     // aynı karakterden ikincisi renkli olsun
     const dup = ch === G.charIdx || [...G.net.remotes.values()].some((r) => r !== this && r.ch === ch);
-    const tint = dup ? TINTS[this.slot % TINTS.length] || TINTS[1] : null;
+    const tint = C.tint || (dup ? TINTS[this.slot % TINTS.length] || TINTS[1] : null);
     this.body.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true; o.frustumCulled = false;
