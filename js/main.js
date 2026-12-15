@@ -234,6 +234,8 @@ class Game {
         case 'KeyE': if (down && !I.e) I.ePressed = true; if (!down && I.e) I.eReleased = true; I.e = down; break;
         case 'KeyQ': if (down) { if (this.player.held === 'loot') this.quest.drop(); else if (this.player.held) this.dropItem(); else I.dodge = true; } break;
         case 'KeyM': if (down && this.mode === 'sail') this.quest.toggleMap(); break;
+        case 'KeyZ': I.trimL = down; break;
+        case 'KeyC': I.trimR = down; break;
         case 'Digit1': if (down && this.mode === 'sail') I.w1 = true; break;
         case 'Digit2': if (down && this.mode === 'sail') I.w2 = true; break;
         case 'KeyV': if (down) {
@@ -436,7 +438,8 @@ class Game {
     }
     if (!best && P.mode === 'world' && P.nearHull && P.inWater !== undefined) best = { id: 'climb', text: '<b>[E]</b> Gemiye tırman', press: () => { P.climbAboard(this.ship); this.sfx.splash(0.5); } };
     if (P.locked === 'cannon') best = { id: 'uncannon', text: this.naval.prompt(), press: () => this.naval.dismount() };
-    if (P.locked === 'wheel') best = { id: 'unwheel', text: P.helmCam ? '<b>A / D</b> dümen · <b>fare</b> etrafa bak · <b>teker</b> yakınlaş · <b>V</b> 1. şahıs · <b>[E]</b> bırak' : '<b>A / D</b> dümeni çevir · <b>V</b> geniş kamera · <b>[E]</b> bırak', press: () => { P.locked = null; P.activity = { kind: 'idle', t: 0 }; } };
+    if (!best && this.canTrim && P.locked !== 'wheel') best = { id: 'trimhint', text: '<b>Z / C</b> yelken açısını çevir' };
+    if (P.locked === 'wheel') best = { id: 'unwheel', text: P.helmCam ? '<b>A / D</b> dümen · <b>Z / C</b> yelken · <b>fare</b> etrafa bak · <b>teker</b> yakınlaş · <b>V</b> 1. şahıs · <b>[E]</b> bırak' : '<b>A / D</b> dümen · <b>Z / C</b> yelken açısı · <b>V</b> geniş kamera · <b>[E]</b> bırak', press: () => { P.locked = null; P.activity = { kind: 'idle', t: 0 }; } };
     return best;
   }
 
@@ -482,6 +485,16 @@ class Game {
       S.wheel = Math.max(-1, Math.min(1, S.wheel + w * dt * 0.9));
       if (w) this.net.ctrl({ w: Math.round(S.wheel * 100) / 100 });
       if (Math.floor(before * 12) !== Math.floor(S.wheel * 12)) this.sfx.tick();
+    }
+    // yelken açısı: dümendeyken ya da bir direğin dibindeyken Z / C
+    const nearMast = P.mode === 'ship' && !P.locked && [SHIP.mainMast, SHIP.foreMast].some((m) => Math.hypot(P.p.x - m.x, P.p.z - m.z) < 4.5);
+    this.canTrim = this.mode === 'sail' && (P.locked === 'wheel' || nearMast);
+    const tr = this.canTrim ? (I.trimL ? 1 : 0) - (I.trimR ? 1 : 0) : 0;
+    if (tr) {
+      const before = S.trim;
+      S.trim = Math.max(-1, Math.min(1, S.trim + tr * dt * 0.7));
+      if (Math.floor(before * 10) !== Math.floor(S.trim * 10)) this.sfx.creak();
+      this.net.ctrl({ tr: Math.round(S.trim * 100) / 100 });
     }
     S.update(dt, t, this.wind, this.world, this.events);
 
@@ -657,7 +670,7 @@ class Game {
     this.makoMarker.scale.setScalar(pulse * 1.6);
     if (intro) for (const k in M) M[k].visible = false;
     if (!G.done && G.anchor && G.sails && G.wheel) {
-      G.done = true; this.toast('Yelkenler fora!', 'Rüzgarı arkana al, kayalıklardan uzak dur');
+      G.done = true; this.toast('Yelkenler fora!', 'Rüzgârı yandan al, Z / C ile yelken açısını ayarla');
     }
   }
 
@@ -752,6 +765,16 @@ class Game {
     $('#wnd').textContent = `${Math.round(this.wind.strength * 18)} knot`;
     $('#sm i').style.width = `${S.sails.main * 100}%`;
     $('#sf i').style.width = `${S.sails.fore * 100}%`;
+    // yelken açısı göstergesi: işaret = şu anki açı, yeşil bant = ideal
+    const si = S.sailInfo;
+    if (si) {
+      $('#trim b').style.left = `${50 - S.trim * 50}%`;
+      $('#trim em').style.left = `${50 - si.opt * 50}%`;
+      const z = { dead: ['Ölü bölge! Dümeni çevir', 'bad'], orsa: ['Orsa', ''], apaz: ['Apaz (en hızlı)', 'good'], genis: ['Geniş apaz', 'good'], pupa: ['Pupa', ''] }[si.zone];
+      const trimTxt = si.trimEff > 0.9 ? 'yelken iyi' : si.trimEff > 0.6 ? 'yelkeni ayarla' : 'yelken boşta!';
+      const el = $('#seyir'), txt = `${z[0]} · ${trimTxt}`;
+      if (el._t !== txt) { el.textContent = txt; el._t = txt; el.className = 'v ' + (si.zone === 'dead' ? 'bad' : si.trimEff < 0.6 ? 'warn' : z[1]); }
+    }
     $('#anc').textContent = S.anchorDown ? 'Aşağıda' : 'Yukarıda';
     $('#flood i').style.width = `${S.flood * 100}%`;
     $('#holes').textContent = S.openHoles().length;

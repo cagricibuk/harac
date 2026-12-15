@@ -145,6 +145,7 @@ export class Naval {
       const c = p.clone(true);
       c.traverse((o) => { if (o.isMesh) { o.material = this.hullMat; o.castShadow = true; } });
       if (k.startsWith('sail')) c.scale.set(1.05, 1, 1);
+      if (k.startsWith('sail') || k.startsWith('yard')) c.rotation.y = 0;
       if (k.startsWith('anchor')) c.position.y = 0;
       root.add(c);
     }

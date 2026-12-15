@@ -109,6 +109,7 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
     <span><kbd>Q</kbd></span><span>Elindekini bırak</span>
     <span><kbd>V</kbd></span><span>1. / 3. şahıs kamera</span>
     <span><kbd>M</kbd></span><span>Hazine haritası</span>
+    <span><kbd>Z</kbd> <kbd>C</kbd></span><span>Yelken açısı (dümende ya da direk dibinde)</span>
     <span><kbd>E</kbd> topta</span><span>Topa geç · fareyle nişan, sol tık ateş</span>
     <span><kbd>1</kbd> <kbd>2</kbd></span><span>Pala / tabanca · sol tık saldır, sağ tık blok · Q atıl</span>
     <span><kbd>G</kbd></span><span>Test: güverteye delik aç</span>
@@ -116,7 +117,7 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
     <span><kbd>T</kbd></span><span>Mikrofonu sessize al / aç</span>
     <span><kbd>Esc</kbd></span><span>Duraklat: ses, kontroller, oda</span>
   </div>
-  <div class="ver">v0.8 deniz savaşı prototipi · sesler geçici</div>
+  <div class="ver">v0.9 yelkencilik ve deniz savaşı · sesler geçici</div>
 </div></div>
 
 <style>
@@ -137,6 +138,10 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
 .row .v{font-weight:900}
 .meter{height:7px;border-radius:4px;background:#ffffff1f;overflow:hidden;width:110px}
 .meter i{display:block;height:100%;width:0;background:var(--teal)}
+.trim{position:relative;height:12px;width:110px;border-radius:6px;background:#ffffff1f}
+.trim em{position:absolute;top:0;bottom:0;width:26px;margin-left:-13px;border-radius:6px;background:#7ee08a66}
+.trim b{position:absolute;top:-2px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--gold)}
+#seyir.good{color:#7ee08a}#seyir.warn{color:var(--gold)}#seyir.bad{color:var(--red)}
 #flood i{background:var(--red)}
 #windarrow{display:inline-block;transition:transform .3s}
 #held{position:absolute;right:18px;bottom:18px;background:#0b2a33cc;border:1px solid #ffffff22;border-radius:12px;padding:8px 12px;font-weight:800;display:none}
@@ -199,6 +204,8 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
     <div class="row"><span>Rüzgar <span id="windarrow">➤</span></span><span class="v" id="wnd">—</span></div>
     <div class="row"><span>Ana yelken</span><div class="meter" id="sm"><i></i></div></div>
     <div class="row"><span>Pruva yelkeni</span><div class="meter" id="sf"><i></i></div></div>
+    <div class="row"><span>Yelken açısı</span><div class="trim" id="trim" title="Z: iskele · C: sancak"><em></em><b></b></div></div>
+    <div class="row"><span>Seyir</span><span class="v" id="seyir">—</span></div>
     <div class="row"><span>Çapa</span><span class="v" id="anc">Aşağıda</span></div>
     <div class="row"><span>Su</span><div class="meter" id="flood"><i></i></div></div>
     <div class="row"><span>Delikler</span><span class="v" id="holes">0</span></div>

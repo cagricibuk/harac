@@ -214,7 +214,7 @@ export class Net {
     const S = this.G.ship, r = (x, k = 100) => Math.round(x * k) / k;
     return {
       t: r(this.G.t), x: r(S.pos.x), z: r(S.pos.z), y: r(S.yaw, 1000), v: r(S.speed), yr: r(S.yawRate, 1000), w: r(S.wheel),
-      sm: r(S.sails.main), sf: r(S.sails.fore), a: S.anchorDown ? 1 : 0, f: r(S.flood, 1000), sk: r(S.sinking),
+      sm: r(S.sails.main), sf: r(S.sails.fore), tr: r(S.trim), a: S.anchorDown ? 1 : 0, f: r(S.flood, 1000), sk: r(S.sinking),
       h: S.holes.map((h) => [r(h.local.x), r(h.local.z), h.fixed ? 1 : 0]),
     };
   }
@@ -228,6 +228,7 @@ export class Net {
     S.speed = d.v; S.yawRate = d.yr;
     if (!(G.player.locked === 'wheel') && !this.recent('w')) S.wheel = d.w;
     if (!this.recent('s')) { S.sails.main = d.sm; S.sails.fore = d.sf; }
+    if (!this.recent('t') && d.tr !== undefined) S.trim = d.tr;
     if (!this.recent('a')) S.anchorDown = !!d.a;
     S.flood = d.f; S.sinking = d.sk;
     S.syncHoles(d.h);
@@ -244,6 +245,7 @@ export class Net {
     if (d.w !== undefined) S.wheel = d.w;
     if (d.sm !== undefined) S.sails.main = d.sm;
     if (d.sf !== undefined) S.sails.fore = d.sf;
+    if (d.tr !== undefined) S.trim = d.tr;
     if (d.a !== undefined) S.anchorDown = !!d.a;
     if (d.bail) S.flood = Math.max(0, S.flood - d.bail);
     if (d.fix) {

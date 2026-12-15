@@ -43,6 +43,31 @@ function classify(isl) {
 // Gemi büyütme: gövde boy/en K kat, güverte bandı (küpeşte) insan boyunda kalır,
 // direk ve yelkenler yukarı doğru uzar, küçük güverte eşyaları kendi boyunu korur.
 export const K = 2.2;
+export const TRIM_MAX = THREE.MathUtils.degToRad(50);
+const D = THREE.MathUtils.degToRad;
+// Yelken modeli (kare yelkenli gemi):
+// rüzgâra karşı ±30° ölü bölge, 45–70° orsa, 70–110° apaz (en hızlı), sonrası pupa.
+// En iyi yelken açısı rüzgâr açısına göre değişir: orsada serenler sonuna kadar döner, pupada düz durur.
+export function sailModel(yaw, f, wind, trim) {
+  // θ: rüzgârın geldiği yönle pruva arasındaki açı (0 = tam karşıdan)
+  const theta = Math.acos(Math.max(-1, Math.min(1, -(f.x * wind.dir.x + f.z * wind.dir.z))));
+  const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+  let pol;
+  if (theta < D(30)) pol = 0.04;
+  else if (theta < D(45)) pol = lerp(0.04, 0.55, (theta - D(30)) / D(15));
+  else if (theta < D(70)) pol = lerp(0.55, 0.85, (theta - D(45)) / D(25));
+  else if (theta < D(110)) pol = lerp(0.85, 1.0, (theta - D(70)) / D(40));
+  else pol = lerp(1.0, 0.9, (theta - D(110)) / D(70));
+  // rüzgârın gemiye göre estiği yan (gemi-lokal +z = iskele)
+  const side = Math.sin(yaw) * wind.dir.x + Math.cos(yaw) * wind.dir.z;
+  const optMag = Math.min(TRIM_MAX, (Math.PI - theta) * 0.4);
+  const opt = (side >= 0 ? 1 : -1) * optMag / TRIM_MAX; // -1..1 biriminde ideal açı
+  const diff = (trim - opt) * TRIM_MAX;
+  const trimEff = 0.3 + 0.7 * Math.max(0, Math.cos(diff * 1.5));
+  const deg = theta * 180 / Math.PI;
+  const zone = deg < 30 ? 'dead' : deg < 70 ? 'orsa' : deg < 110 ? 'apaz' : deg < 150 ? 'genis' : 'pupa';
+  return { theta, pol, opt, trimEff, zone };
+}
 export const mapY = (y) => (y < 1 ? 1 + (y - 1) * 2.0 : (y <= 2.6 ? y : 2.6 + (y - 2.6) * 2.3));
 const syAt = (y) => (y < 1 ? 2.0 : (y <= 2.6 ? 1 : 2.3));
 export const mapP = (x, y, z) => new THREE.Vector3(x * K, mapY(y), z * K);
@@ -71,6 +96,11 @@ export class Ship {
     mat.roughness = 0.85; mat.metalness = 0;
     const islands = findIslands(geo);
     for (const isl of islands) isl.kind = classify(isl);
+    // yatay serenler: yelkenle birlikte döner
+    for (const isl of islands) {
+      const b = isl.box, e = b.getSize(new THREE.Vector3());
+      if (isl.kind === 'static' && b.min.y > 1.5 && e.z > 2.5 && e.x < 0.7 && e.y < 0.7) isl.kind = b.min.x > 0 ? 'yardMain' : 'yardFore';
+    }
     this.warp(geo, islands);
     // gemideki eski toplar gizlenir: yerlerine döndürülebilir toplar gelir (naval.js)
     for (const c of this.propClusters) if (c.members.length === 27 && Math.abs(c.center.z) > 3) for (const m of c.members) m.kind = 'cannonOld';
@@ -109,8 +139,14 @@ export class Ship {
     }
     makePart('static');
     const top = (b) => new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, 0);
-    makePart('sailMain', top);
-    makePart('sailFore', top);
+    // yelkenler ve serenler direk ekseni etrafında döner
+    const mastX = {};
+    for (const k of ['Main', 'Fore']) { const g = groups['yard' + k]; if (g) mastX[k] = (g.box.min.x + g.box.max.x) / 2; }
+    const onMast = (k) => (b) => new THREE.Vector3(mastX[k] ?? (b.min.x + b.max.x) / 2, b.max.y, 0);
+    makePart('sailMain', onMast('Main'));
+    makePart('sailFore', onMast('Fore'));
+    makePart('yardMain', (b) => new THREE.Vector3(mastX.Main ?? 0, 0, 0));
+    makePart('yardFore', (b) => new THREE.Vector3(mastX.Fore ?? 0, 0, 0));
     makePart('wheel', () => SHIP.wheelCenter.clone());
     makePart('flagMain', (b) => new THREE.Vector3(b.max.x, b.max.y, b.max.z));
     makePart('flagFore', (b) => new THREE.Vector3(b.max.x, b.max.y, b.max.z));
@@ -203,6 +239,7 @@ export class Ship {
     this.speed = 0; this.yawRate = 0; this.wheel = 0;
     this.heave = 0; this.heaveV = 0; this.pitch = 0; this.pitchV = 0; this.roll = 0; this.rollV = 0;
     this.sails = { main: 0, fore: 0 };
+    this.trim = 0; // yelken açısı: -1 sancak … +1 iskele (±50°)
     this.anchorDown = true; this.anchorLift = 0;
     this.flood = 0; this.sinking = 0;
     for (const h of this.holes || []) this.holeGroup.remove(h.obj);
@@ -282,8 +319,9 @@ export class Ship {
     const sailPow = this.sails.main * 0.65 + this.sails.fore * 0.35;
     const f = this.forward(_f);
     const wdot = f.x * wind.dir.x + f.z * wind.dir.z;
-    const eff = 0.36 + 0.64 * Math.pow((wdot + 1) / 2, 1.3);
-    let target = 12 * sailPow * eff * wind.strength * (1 - 0.6 * this.flood);
+    const sail = this.sailInfo = sailModel(this.yaw, f, wind, this.trim);
+    const eff = sail.pol * sail.trimEff;
+    let target = 13 * sailPow * eff * wind.strength * (1 - 0.6 * this.flood);
     if (this.anchorDown) target = 0;
     const accel = this.anchorDown ? 1.6 : (target > this.speed ? 0.22 : 0.35);
     this.speed += (target - this.speed) * Math.min(1, accel * dt);
@@ -333,6 +371,8 @@ export class Ship {
 
     // Yelken görseli: toplanınca yukarı sarılır, rüzgarla şişer
     const billow = 0.75 + 0.45 * eff * wind.strength;
+    const yardRot = this.trim * TRIM_MAX;
+    for (const k of ['sailMain', 'sailFore', 'yardMain', 'yardFore']) if (this.parts[k]) this.parts[k].rotation.y = yardRot;
     for (const [k, a] of [['sailMain', this.sails.main], ['sailFore', this.sails.fore]]) {
       const p = this.parts[k]; if (!p) continue;
       p.scale.y = 0.07 + 0.93 * a;
