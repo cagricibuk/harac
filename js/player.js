@@ -346,11 +346,13 @@ export class Player {
   }
 
   updateWorld(dt, t, input, ship, world, wx, wz, events) {
-    const h = waterHeight(this.p.x, this.p.z, t);
-    const gnd = world.groundHeight(this.p.x, this.p.z);
-    const landY = gnd > h - 1.0 ? gnd : -Infinity;
+    const dfl = world.dungeonFloor?.(this.p);
+    const h = dfl != null ? -999 : waterHeight(this.p.x, this.p.z, t);
+    const gnd = dfl ?? world.groundHeight(this.p.x, this.p.z);
+    const landY = dfl != null || gnd > h - 1.0 ? gnd : -Infinity;
     const wasWater = this.inWater;
     this.inWater = landY === -Infinity && this.p.y < h - 0.6;
+    const px0 = this.p.x, pz0 = this.p.z;
     if (this.inWater) {
       const sw = 2.4 * (this.held === 'loot' ? Math.max(0.55, this.carry) : 1);
       this.v.x = damp(this.v.x, wx / 3.1 * sw, 3, dt);
@@ -373,6 +375,8 @@ export class Player {
     this.p.addScaledVector(this.v, dt);
     if (landY !== -Infinity && this.p.y <= landY) { this.p.y = landY; this.v.y = Math.max(0, this.v.y); this.onGround = true; }
     else if (!this.inWater) this.onGround = false;
+    // zindan duvarları
+    if (dfl != null) { world.dungeonConstrain?.(this.p, px0, pz0); this.nearHull = false; return; }
     // pervane gibi engeller
     for (const c of world.propColliders) {
       const dx = this.p.x - c.x, dz = this.p.z - c.z, d = Math.hypot(dx, dz), m = c.r + CAP_R;

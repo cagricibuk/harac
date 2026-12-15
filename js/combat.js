@@ -18,12 +18,17 @@ export const TYPES = {
   skeleton: { model: 'Characters_Skeleton', name: 'İskelet', hp: 60, speed: 3.6, dmg: 12, reach: 1.9, windup: 0.55, scale: 1.05, poise: 0, fx: 'bone', gold: [8, 15], moves: ['swing'] },
   headless: { model: 'Characters_Skeleton_Headless', name: 'Kafasız İskelet', hp: 40, speed: 4.8, dmg: 9, reach: 1.8, windup: 0.38, scale: 1.0, poise: 0, fx: 'bone', gold: [5, 10], moves: ['swing', 'lunge', 'lunge'] },
   sharky: { model: 'Characters_Sharky', name: 'Sharky', hp: 100, speed: 4.0, dmg: 16, reach: 2.0, windup: 0.5, scale: 1.1, poise: 1, fx: 'water', gold: [12, 22], moves: ['swing', 'swing', 'lunge'] },
+  boss: { model: 'Characters_Skeleton', name: 'Kemik Kaptan', hp: 460, speed: 3.1, dmg: 26, reach: 2.7, windup: 0.7, scale: 1.9, poise: 2, fx: 'bone', gold: [70, 100], moves: ['swing', 'slam', 'swing'], cost: 2 },
   mako: { model: 'Characters_Mako', name: 'Mako', hp: 240, speed: 3.2, dmg: 24, reach: 2.5, windup: 0.75, scale: 1.4, poise: 2, fx: 'water', gold: [40, 60], moves: ['swing', 'slam'], cost: 2 },
 };
 export const TYPE_LIST = Object.keys(TYPES);
 const ANIM_LIST = ['Idle', 'Walk', 'Run', 'Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land'];
 const ONCE = new Set(['Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land']);
 const r2 = (x) => Math.round(x * 100) / 100;
+// zindan odaları yeraltında: yüzeydeki ada ile aynı x,z'de olsa da ayrı sayılır
+const sameLevel = (isl, y) => (isl.floor !== undefined ? Math.abs(y - isl.floor) < 6 : y > -10);
+const islIndex = (G, isl) => { const i = G.world.islands.indexOf(isl); if (i >= 0) return i; const a = G.world.arenas || []; const j = a.indexOf(isl); return j >= 0 ? 100 + j : -1; };
+const islFrom = (G, i) => (i >= 100 ? (G.world.arenas || [])[i - 100] : G.world.islands[i]);
 const FX = {
   bone: { chunk: '#efe6cc', spark: '#fff1c8', puff: '#ddd6c4' },
   water: { chunk: '#6f9fc4', spark: '#bfe9ff', puff: '#cfe8f2' },
@@ -203,7 +208,7 @@ export class Combat {
       const d = (at || near) ? rnd(dmin, dmax) : Math.random() * isl.shore * 0.7;
       const p = V(base.x + Math.cos(a) * d, 0, base.z + Math.sin(a) * d);
       const h = isl.heightAt(p.x, p.z);
-      if (h < 0.6 || Math.hypot(p.x - isl.x, p.z - isl.z) > isl.shore * 0.85) continue;
+      if (h < (isl.spawnMin ?? 0.6) || Math.hypot(p.x - isl.x, p.z - isl.z) > isl.shore * 0.85) continue;
       if (this.G.world.propColliders.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 1)) continue;
       p.y = h;
       const e = new Enemy(type, this.A, this.G.scene, p);
@@ -566,7 +571,7 @@ export class Combat {
     this.G.scene.add(obj);
     lid = lid ?? this.nextLid++;
     this.loot.push({ obj, kind, value, base, t: 0, lid });
-    if (this.net() && !this.puppet()) this.G.net.event({ k: 'drop', lid, kind, x: r2(pos.x), z: r2(pos.z), v: value, i: this.G.world.islands.indexOf(isl) });
+    if (this.net() && !this.puppet()) this.G.net.event({ k: 'drop', lid, kind, x: r2(pos.x), z: r2(pos.z), v: value, i: islIndex(this.G, isl) });
   }
 
   // ---------- jeton ----------
@@ -602,7 +607,7 @@ export class Combat {
     const list = [{ id: G.net?.me || 'me', local: true, p: Pl.p, get yaw() { return Pl.yaw; }, ok: (isl) => this.onIsland(isl) }];
     if (this.net()) for (const r of G.net.remotes.values()) {
       if (!r.has) continue;
-      list.push({ id: r.id, local: false, p: r.p, get yaw() { return r.yaw; }, ok: (isl) => r.mode === 1 && !r.inWater && !r.dead && Math.hypot(r.p.x - isl.x, r.p.z - isl.z) < isl.shore * 1.08 });
+      list.push({ id: r.id, local: false, p: r.p, get yaw() { return r.yaw; }, ok: (isl) => r.mode === 1 && !r.inWater && !r.dead && sameLevel(isl, r.p.y) && Math.hypot(r.p.x - isl.x, r.p.z - isl.z) < isl.shore * 1.08 });
     }
     return list;
   }
@@ -626,7 +631,7 @@ export class Combat {
     const W = this.G.world.islands;
     return this.enemies.filter((e) => !e.dead).map((e) => {
       const a = e.cur ? e.acts[e.cur] : null;
-      return [e.id, TYPE_LIST.indexOf(e.type), W.indexOf(e.isl), r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.yaw), Math.max(0, ANIM_LIST.indexOf(e.cur)), a ? r2(a.time) : 0, Math.round(e.hp), e.rise > 0 ? 1 : 0, e.hunter ? 1 : 0];
+      return [e.id, TYPE_LIST.indexOf(e.type), islIndex(this.G, e.isl), r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.yaw), Math.max(0, ANIM_LIST.indexOf(e.cur)), a ? r2(a.time) : 0, Math.round(e.hp), e.rise > 0 ? 1 : 0, e.hunter ? 1 : 0];
     });
   }
   applySnapshot(list) {
@@ -637,7 +642,7 @@ export class Combat {
       if (!e) {
         const type = TYPE_LIST[ti]; if (!type) continue;
         e = new Enemy(type, this.A, this.G.scene, V(x, y, z));
-        e.id = id; e.isl = this.G.world.islands[ii] || this.arena; e.home = V(x, y, z); e.yaw = yaw;
+        e.id = id; e.isl = islFrom(this.G, ii) || this.arena; e.home = V(x, y, z); e.yaw = yaw;
         this.enemies.push(e);
         if (rise) {
           const h = e.isl.heightAt(x, z);
@@ -692,7 +697,7 @@ export class Combat {
       case 'slam': this.slamAt(V(...m.c)); break;
       case 'hit': if (e && m.by !== me) this.hitFx(e, m.dmg, V(m.d[0], 0, m.d[1]), { heavy: m.h, finisher: m.f }, V(...m.at), V(m.d[0], 0, m.d[1]), false); break;
       case 'kill': if (e && !e.dead) this.deathFx(e, V(m.d[0], 0, m.d[1]), !!m.h, m.by === me); break;
-      case 'drop': if (!this.loot.some((l) => l.lid === m.lid)) this.drop(m.kind, V(m.x, 0, m.z), m.v, G.world.islands[m.i] || this.arena, m.lid); break;
+      case 'drop': if (!this.loot.some((l) => l.lid === m.lid)) this.drop(m.kind, V(m.x, 0, m.z), m.v, islFrom(G, m.i) || this.arena, m.lid); break;
       case 'ball': G.naval?.onBall(m); break;
       case 'gone': for (const l of this.loot) if (l.lid === m.lid && !l.gone) { l.gone = true; l.obj.removeFromParent(); } break;
     }
@@ -711,7 +716,7 @@ export class Combat {
 
   onIsland(isl) {
     const Pl = this.G.player;
-    return Pl.mode === 'world' && !Pl.inWater && Math.hypot(Pl.p.x - isl.x, Pl.p.z - isl.z) < isl.shore * 1.08 && this.dead <= 0;
+    return Pl.mode === 'world' && !Pl.inWater && sameLevel(isl, Pl.p.y) && Math.hypot(Pl.p.x - isl.x, Pl.p.z - isl.z) < isl.shore * 1.08 && this.dead <= 0;
   }
 
   // ---------- düşman AI ----------

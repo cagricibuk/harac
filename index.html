@@ -140,7 +140,7 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
     <span><kbd>T</kbd></span><span>Mikrofonu sessize al / aç</span>
     <span><kbd>Esc</kbd></span><span>Duraklat: ses, kontroller, oda</span>
   </div>
-  <div class="ver">v0.10 ambar, eşyalar ve emotelar · sesler geçici</div>
+  <div class="ver">v0.11 ada görevleri ve zindan · sesler geçici</div>
 </div></div>
 
 <style>
@@ -195,6 +195,13 @@ kbd{font:800 12px Nunito;background:#ffffff22;border:1px solid #ffffff40;border-
 #goals li.info{padding-left:0;text-decoration:none;opacity:1}
 #goals li.info::before{display:none}
 #goals li b{font:900 14px Nunito;color:var(--gold);display:inline;margin:0}
+#goals li small{opacity:.65;font-size:12px}
+#goals li.isl::before,#goals li.here::before{border-radius:50%}
+#goals li.here{color:var(--gold);font-weight:900}
+#goals li.here::before{border-color:var(--gold)}
+#goals li.sub{margin-left:16px;font-size:13px;padding-top:2px;padding-bottom:2px}
+#goals li.sub::before{width:10px;height:10px;top:5px}
+#goals li.ok.sub{text-decoration:line-through}
 #talk{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);width:min(640px,90vw);background:#0b2a33ee;border:2px solid var(--gold);border-radius:14px;padding:12px 18px;display:none}
 #talk b{font:400 24px 'Pirata One';color:var(--gold)}
 #talk p{margin:2px 0 0;font-size:17px}

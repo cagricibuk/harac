@@ -156,22 +156,25 @@ export function buildWorld(scene, A, rng) {
     scatter(port, 9, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: port, col: 0.15, scale: 2 + rng() * 0.7 }), 0.35, 0.85);
     scatter(port, 6, (x, z) => place(rocks[Math.floor(rng() * 5)], x, z, { onIsland: port, col: 0.8 }), 0.6, 0.95);
   }
-  // 2) Palmiye adası
-  const palmI = addIsland(-190 * SPREAD, 130 * SPREAD, 30, 2.2, 3);
-  scatter(palmI, 12, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: palmI, col: 0.15, scale: 2 + rng() * 0.8 }), 0.1, 0.85);
+  // 2) Palmiye adası (kolay)
+  const palmI = addIsland(-190 * SPREAD, 130 * SPREAD, 44, 2.6, 3);
+  scatter(palmI, 18, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: palmI, col: 0.15, scale: 2 + rng() * 0.8 }), 0.1, 0.85);
   scatter(palmI, 5, (x, z) => place(rocks[Math.floor(rng() * 5)], x, z, { onIsland: palmI, col: 0.8 }), 0.7, 0.95);
-  // 3) Kafatası adası
-  const skullI = addIsland(270 * SPREAD, 220 * SPREAD, 48, 4.5, 3.5);
+  // 3) Kafatası adası (totem bulmacası)
+  const skullI = addIsland(270 * SPREAD, 220 * SPREAD, 68, 5.2, 3.5);
   place('Environment_Skulls', skullI.x, skullI.z, { onIsland: skullI, scale: 2.6, col: 1.0 });
   place('Environment_LargeBones', skullI.x + 10, skullI.z + 6, { onIsland: skullI, scale: 2.2, col: 0.6 });
-  scatter(skullI, 6, (x, z, i) => place(cliffs[i % 4], x, z, { onIsland: skullI, scale: 2.2 + rng() * 1.2, col: 1.1 }), 0.55, 0.9);
-  scatter(skullI, 8, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: skullI, col: 0.15, scale: 2.2 }), 0.2, 0.8);
-  // 4) Küçük kum dili
-  const bar = addIsland(-70 * SPREAD, -240 * SPREAD, 16, 1.0, 2.5);
-  place(palms[0], bar.x, bar.z, { onIsland: bar, col: 0.15, scale: 2.6 });
-  // 5) Uzak büyük ada
-  const big = addIsland(-460 * SPREAD, -330 * SPREAD, 80, 8, 4);
-  scatter(big, 10, (x, z, i) => place(cliffs[i % 4], x, z, { onIsland: big, scale: 3.5 + rng() * 1.5, col: 1.1 }), 0.5, 0.95);
+  scatter(skullI, 9, (x, z, i) => place(cliffs[i % 4], x, z, { onIsland: skullI, scale: 2.2 + rng() * 1.2, col: 1.1 }), 0.6, 0.92);
+  scatter(skullI, 14, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: skullI, col: 0.15, scale: 2.2 }), 0.2, 0.85);
+  scatter(skullI, 6, (x, z) => place(rocks[Math.floor(rng() * 5)], x, z, { onIsland: skullI, col: 0.8 }), 0.3, 0.9);
+  // 4) Fırtına Burnu (toplama ve savunma)
+  const bar = addIsland(-70 * SPREAD, -240 * SPREAD, 56, 2.8, 3);
+  scatter(bar, 16, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: bar, col: 0.15, scale: 2.2 + rng() * 0.8 }), 0.3, 0.9);
+  scatter(bar, 7, (x, z, i) => place(cliffs[i % 4], x, z, { onIsland: bar, scale: 1.8 + rng(), col: 1.0 }), 0.7, 0.95);
+  scatter(bar, 8, (x, z) => place(rocks[Math.floor(rng() * 5)], x, z, { onIsland: bar, col: 0.8 }), 0.4, 0.95);
+  // 5) Uçurum Adası (ipuçları, şifreli kapı, zindan)
+  const big = addIsland(-460 * SPREAD, -330 * SPREAD, 96, 8, 4);
+  scatter(big, 12, (x, z, i) => place(cliffs[i % 4], x, z, { onIsland: big, scale: 3.5 + rng() * 1.5, col: 1.1 }), 0.5, 0.95);
   scatter(big, 18, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: big, col: 0.15, scale: 2.2 + rng() * 0.8 }), 0.1, 0.7);
 
   // Denizde kayalık resifler

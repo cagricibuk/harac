@@ -586,9 +586,14 @@ class Game {
       this.sun.position.copy(_sc).addScaledVector(d, 60);
     }
     this.water.update(t, c);
-    const under = c.y < waterHeight(c.x, c.z, t);
-    if (under) this.scene.fog.color.set('#1d6f86'); else this.scene.fog.color.copy(this.fogCol);
-    this.scene.fog.density = under ? 0.06 : 0.0021;
+    // zindan: güneş yok, koyu sis, yalnızca meşale ve fener
+    const cave = !!this.quest?.missions?.inDungeon(c);
+    const under = !cave && c.y < waterHeight(c.x, c.z, t);
+    if (cave) this.scene.fog.color.set('#07090b'); else if (under) this.scene.fog.color.set('#1d6f86'); else this.scene.fog.color.copy(this.fogCol);
+    this.scene.fog.density = cave ? 0.045 : under ? 0.06 : 0.0021;
+    if (cave !== this.wasCave) { this.wasCave = cave; this._dayK = undefined; }
+    if (cave) { this.sun.intensity = 0; this.hemi.intensity = 0.12; }
+    this.water.visible = !cave; this.sky.visible = !cave;
     this.vmSun.position.copy(this.sunDir).applyQuaternion(this.camera.quaternion.clone().invert()).multiplyScalar(5);
 
     // ses
