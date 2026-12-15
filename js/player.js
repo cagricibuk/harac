@@ -1,6 +1,7 @@
 // Oyuncu: gemi-lokal kapsül kontrolcüsü, yüzme/kara, 1. şahıs IK kollar, 3. şahıs gövde
 import * as THREE from 'three';
 import { HOLD } from './hold.js';
+import { BodyProps } from './bodyprops.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { solveTwoBone } from './ik.js';
 import { waterHeight } from './ocean.js';
@@ -247,11 +248,20 @@ export class Player {
       if (this.moving || this.locked || this.held || this.emote.t > this.emote.dur) this.emote = null;
       else anim = this.emote.name;
     }
+    // iş animasyonları (başkaları da görsün)
+    const act = this.activity?.kind;
+    if (!this.emote && !this.animOverride) {
+      if (act === 'hammer' || act === 'dig') anim = 'Sword';
+      else if (act === 'throw') anim = 'Punch';
+      else if (act === 'scoop') anim = 'Duck';
+    }
     this.play(anim);
     this.mixer.update(dt);
     this.body.position.copy(this.p);
     this.body.rotation.set(0, this.yaw + Math.PI, 0);
     if (this.inWater) this.body.position.y += 0.15;
+    // gövdedeki eşya (3. şahıs ve emote kamerasında görünür)
+    if (this.bodyProps) { this.bodyProps.set(this.tool, this.held, this.external() && !this.inWater); this.bodyProps.update(); }
   }
 
   updateShip(dt, t, input, ship, wx, wz, events) {

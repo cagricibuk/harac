@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { SHIP } from './ship.js';
+import { BodyProps, TOOL_CODES, HELD_CODES } from './bodyprops.js';
 
 const APP_ID = 'harac.cagricibuk.github.io';
 const TRYSTERO = 'https://cdn.jsdelivr.net/npm/trystero@0.22.0/+esm';
@@ -80,7 +81,7 @@ export class Net {
     [this.sendCtrl, R._c] = R.makeAction('ctrl');
     // sefer ve dövüş
     const acts = {};
-    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take', 'fire', 'ps', 'hurt']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
+    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take', 'fire', 'ps', 'hurt', 'fx']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
     this.acts = acts;
     R._h((d, id) => this.onHello(d, id));
     R._p((d, id) => this.remotes.get(id)?.target(d, this.G));
@@ -98,6 +99,8 @@ export class Net {
   }
   // ---- genel mesajlar ----
   send(name, data, to) { if (this.room) this.acts[name](data, to); }
+  // herkes → herkes: yalnızca görüntü/ses (silah ateşi, su atma)
+  fx(m) { if (this.room) this.acts.fx(m); }
   // kaptan: herkese olay (kendisi zaten uyguladı)
   event(m) { if (this.room && this.isHost) this.acts.ev(m); }
   onMsg(n, d, id) {
@@ -115,6 +118,7 @@ export class Net {
       case 'take': if (this.isHost) G.combat.remoteTake(d); break;
       case 'fire': if (this.isHost) G.naval.remoteFire(d, id); break;
       case 'ps': if (fromHost) G.naval.applySnapshot(d); break;
+      case 'fx': G.remoteFx?.(d, id); break;
       case 'hurt': if (fromHost && G.combat.dead <= 0) G.combat.hurt(d.dmg, new THREE.Vector3(d.d[0], 0, d.d[1]), false); break;
     }
   }
@@ -184,7 +188,7 @@ export class Net {
       const anim = Math.max(0, ANIMS.indexOf(P.curAnim));
       const yaw = P.mode === 'ship' ? P.yaw : P.yaw;
       const r = (x) => Math.round(x * 100) / 100;
-      this.sendP([P.mode === 'ship' ? 0 : 1, r(P.p.x), r(P.p.y), r(P.p.z), r(yaw), r(P.pitch), anim, P.inWater ? 1 : 0, this.talkLevel() > 0.06 ? 1 : 0, P.held ? 1 : 0, G.combat.dead > 0 ? 1 : 0]);
+      this.sendP([P.mode === 'ship' ? 0 : 1, r(P.p.x), r(P.p.y), r(P.p.z), r(yaw), r(P.pitch), anim, P.inWater ? 1 : 0, this.talkLevel() > 0.06 ? 1 : 0, Math.max(0, HELD_CODES.indexOf(P.held)), G.combat.dead > 0 ? 1 : 0, Math.max(0, TOOL_CODES.indexOf(P.tool))]);
     }
     if (this.isHost) {
       this.shipT -= dt;
@@ -365,6 +369,7 @@ class Remote {
       }
     });
     this.mixer = new THREE.AnimationMixer(this.body);
+    this.props?.dispose(); this.props = new BodyProps(this.body, G.A);
     this.acts = {}; for (const c of g.animations) this.acts[c.name] = this.mixer.clipAction(c);
     this.cur = null; this.play('Idle');
     this.tag = this.makeTag();
@@ -399,8 +404,8 @@ class Remote {
     this.cur = n;
   }
   target(d) {
-    const [mode, x, y, z, yaw, , anim, inWater, , , dead] = d;
-    this.dead = !!dead;
+    const [mode, x, y, z, yaw, , anim, inWater, , held, dead, tool] = d;
+    this.dead = !!dead; this.heldItem = HELD_CODES[held] || null; this.tool = TOOL_CODES[tool ?? 0] || 'sword';
     const G = this.G;
     if (mode !== this.mode || !this.has) {
       this.mode = mode;
@@ -416,10 +421,16 @@ class Remote {
     this.yaw += Math.atan2(Math.sin(this.tyaw - this.yaw), Math.cos(this.tyaw - this.yaw)) * a;
     this.body.position.copy(this.p); if (this.inWater) this.body.position.y += 0.15;
     this.body.rotation.set(0, this.yaw + Math.PI, 0);
-    this.play(ANIMS[this.anim] || 'Idle');
+    const an = ANIMS[this.anim] || 'Idle';
+    if (an === 'Sword' && this.cur !== 'Sword' && this.tool === 'sword' && !this.heldItem && this.vol() > 0.1) this.G.sfx.swoosh?.(this.vol());
+    this.play(an);
     this.mixer.update(dt);
+    this.props.set(this.tool, this.heldItem, !this.inWater && !this.dead);
+    this.props.update();
     if (this.speaking !== this.talkDrawn) this.drawTag(this.speaking);
   }
+  // uzaklığa göre ses seviyesi
+  vol() { return Math.max(0, 1 - this.worldPos().distanceTo(this.G.camera.position) / 40); }
   worldPos() {
     const v = this.p.clone();
     return this.mode === 0 ? this.G.ship.root.localToWorld(v) : v;
@@ -445,6 +456,7 @@ class Remote {
   dispose() {
     // taşıdığı ganimetin nesnesi bedenle birlikte gitmesin
     for (const o of [...this.body.children]) if (o !== this.tag && !o.isBone && !o.isSkinnedMesh && o.userData.loot) o.removeFromParent();
+    this.props?.dispose();
     this.body.removeFromParent();
   }
 }

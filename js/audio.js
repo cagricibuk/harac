@@ -127,7 +127,7 @@ export class Sfx {
   draw() { this.burst({ dur: 0.25, type: 'bandpass', f0: 3000, f1: 6000, q: 6, gain: 0.07, attack: 0.03 }); }
   hitBone(h) { for (let i = 0; i < (h ? 6 : 4); i++) this.burst({ dur: 0.04, f0: 1600 + Math.random() * 2000, q: 6, gain: 0.25, delay: i * 0.025 }); this.tone({ freq: 140, f1: 80, dur: 0.12, gain: h ? 0.45 : 0.3 }); }
   hitFlesh(h) { this.tone({ freq: 110, f1: 55, dur: 0.18, gain: h ? 0.6 : 0.4 }); this.burst({ dur: 0.15, type: 'lowpass', f0: 1800, f1: 300, gain: 0.3 }); }
-  gunshot() { this.tone({ freq: 90, f1: 30, dur: 0.5, gain: 0.7 }); this.burst({ dur: 0.35, type: 'lowpass', f0: 6000, f1: 400, gain: 0.8, attack: 0.002 }); this.burst({ dur: 1.2, type: 'lowpass', f0: 700, f1: 150, gain: 0.2, buf: 'brown', delay: 0.05 }); }
+  gunshot(v = 1) { this.tone({ freq: 90, f1: 30, dur: 0.5, gain: 0.7 * v }); this.burst({ dur: 0.35, type: 'lowpass', f0: 6000, f1: 400, gain: 0.8 * v, attack: 0.002 }); this.burst({ dur: 1.2, type: 'lowpass', f0: 700, f1: 150, gain: 0.2 * v, buf: 'brown', delay: 0.05 }); }
   reloadClick() { this.burst({ dur: 0.03, f0: 3500, q: 8, gain: 0.15 }); this.burst({ dur: 0.04, f0: 2200, q: 8, gain: 0.15, delay: 0.12 }); }
   dryClick() { this.burst({ dur: 0.03, f0: 2800, q: 10, gain: 0.12 }); }
   clang() { [880, 1320, 1975].forEach((f, i) => this.tone({ freq: f * (0.98 + Math.random() * 0.04), dur: 0.5, type: 'triangle', gain: 0.12 / (i + 1) })); this.burst({ dur: 0.08, f0: 4000, q: 2, gain: 0.2 }); }

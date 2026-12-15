@@ -484,6 +484,7 @@ export class Combat {
     const mz = origin.clone().addScaledVector(dir, 0.85).addScaledVector(right, 0.06 * (1 - this.aim)).add(V(0, -0.1, 0));
     this.muzzle.position.copy(mz); this.muzzle.intensity = 8;
     this.vfx.flash(mz, { size: 0.55, color: '#ffb347', life: 0.07 });
+    if (this.net()) this.G.net.fx({ k: 'gun', o: [r2(mz.x), r2(mz.y), r2(mz.z)], d: [r2(dir.x), r2(dir.y), r2(dir.z)] });
     this.vfx.burstSparks(mz, { n: 12, color: '#ffc061', speed: 14, len: 0.3, dir, cone: 0.35, life: 0.18 });
     this.vfx.puff(mz.clone().addScaledVector(dir, 0.3), { n: 7, color: '#d9d6cf', size: 0.16, spread: 0.6, rise: 0.4, life: 1.1, vel: dir.clone().multiplyScalar(3) });
     if (best) {

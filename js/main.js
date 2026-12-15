@@ -18,6 +18,7 @@ import { Settings } from './settings.js';
 import { Naval } from './naval.js';
 import { Radar } from './radar.js';
 import { Hold } from './hold.js';
+import { BodyProps } from './bodyprops.js';
 import { Wheel, makeMapItem, makeCompassItem, updateTools, TOOLS } from './tools.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
@@ -217,6 +218,7 @@ class Game {
     const wood = this.A.clone('UI_Wood'); wood.scale.setScalar(0.62);
     for (const o of [bucket, wood]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
     this.player.setItemModels({ bucket, plank: wood, map: makeMapItem(), compass: makeCompassItem() });
+    this.player.bodyProps = new BodyProps(this.player.body, this.A);
     if (this.combat) this.combat.attach(this.player);
   }
 
@@ -471,7 +473,9 @@ class Game {
     const cam = this.camera;
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     const p = cam.position.clone().addScaledVector(dir, 0.6).add(new THREE.Vector3(0, -0.2, 0));
-    this.drops.emit(p, dir.clone().multiplyScalar(5).add(new THREE.Vector3(0, 2.5, 0)).add(S.velocity), 90, 1.6, 0.09, 1.4);
+    const vel = dir.clone().multiplyScalar(5).add(new THREE.Vector3(0, 2.5, 0)).add(S.velocity);
+    this.drops.emit(p, vel, 90, 1.6, 0.09, 1.4);
+    if (this.net.active) this.net.fx({ k: 'splash', o: [p.x, p.y, p.z], v: [vel.x, vel.y, vel.z] });
     if (overboard) { S.flood = Math.max(0, S.flood - 0.05); this.net.ctrl({ bail: 0.05 }); setTimeout(() => this.sfx.splash(0.6), 500); }
   }
 
@@ -618,6 +622,21 @@ class Game {
     return this._mtex;
   }
 
+  // başka oyuncunun silah ateşi / su atışı: görüntü ve uzaklığa göre ses
+  remoteFx(m, id) {
+    const o = new THREE.Vector3(...m.o), vfx = this.combat.vfx;
+    const vol = Math.max(0, 1 - o.distanceTo(this.camera.position) / 60);
+    if (m.k === 'gun') {
+      const d = new THREE.Vector3(...m.d);
+      vfx.flash(o, { size: 0.55, color: '#ffb347', life: 0.07 });
+      vfx.burstSparks(o, { n: 12, color: '#ffc061', speed: 14, len: 0.3, dir: d, cone: 0.35, life: 0.18 });
+      vfx.puff(o.clone().addScaledVector(d, 0.3), { n: 7, color: '#d9d6cf', size: 0.16, spread: 0.6, rise: 0.4, life: 1.1, vel: d.clone().multiplyScalar(3) });
+      if (vol > 0.02) this.sfx.gunshot?.(vol);
+    } else if (m.k === 'splash') {
+      this.drops.emit(o, new THREE.Vector3(...m.v), 90, 1.6, 0.09, 1.4);
+      if (vol > 0.02) this.sfx.throwWater?.();
+    }
+  }
   setTool(id) {
     const P = this.player;
     if (P.tool === id) return;
