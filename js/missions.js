@@ -5,6 +5,7 @@
 //  Uçurum Adası   — ipuçları + zindan: 3 işaret taşından şifreyi bul, kapıyı aç, kollar, mahzen, Kemik Kaptan, hazine
 // Çok oyunculuda bütün durum kaptanda tutulur; diğerleri eylem yollar, durumu görüntü olarak uygular.
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const SYMBOLS = ['☀', '☾', '⚓', '☠'];
@@ -31,7 +32,7 @@ export class Missions {
     const G = this.G, W = G.world, R = Q.rand;
     this.objs = [];
     // paylaşılan durum (kaptan yazar)
-    this.st = { tp: 0, tr: 0, td: 0, wood: 0, fire: 0, defT: 0, defW: 0, def: 0, clues: 0, dial: [0, 0, 0], door: 0, lev: [0, 0], gate: 0, crypt: 0, boss: 0, tdoor: 0 };
+    this.st = { tp: 0, tr: 0, td: 0, wood: 0, fire: 0, defT: 0, defW: 0, def: 0, clues: 0, dial: [0, 0, 0], door: 0, lev: [0, 0], gate: 0, crypt: 0, boss: 0, tdoor: 0, shk: 0 };
     // ---------- Kafatası Adası: totemler ----------
     const sk = W.named.skull;
     this.totemCode = [0, 1, 2, 3].sort(() => R() - 0.5);
@@ -70,6 +71,33 @@ export class Missions {
       const a = (i / 4) * Math.PI * 2 + R() * 1.2;
       const p = Q.pickSpotAround(st, a, 0.45, 0.85, 2);
       Q.spawnItem('wood', p, true, 'wood' + i);
+    }
+
+    // ---------- Köpekbalığı Resifi: kamp baskını ----------
+    const sh = W.named.shark;
+    this.camp = Q.pickSpot(sh, 0.0, 0.25, 3);
+    const tent = new THREE.Group(); tent.position.copy(this.camp);
+    const cloth = new THREE.Mesh(new THREE.ConeGeometry(2.6, 3, 6, 1, true), new THREE.MeshStandardMaterial({ color: '#5a7f9a', side: THREE.DoubleSide, flatShading: true }));
+    cloth.position.set(-4, 1.5, -2); tent.add(cloth);
+    for (let i = 0; i < 6; i++) { const r = this.A.clone('Environment_Rock_1'); r.scale.setScalar(0.25); const a = i / 6 * Math.PI * 2; r.position.set(Math.cos(a) * 1.1 + 3, 0, Math.sin(a) * 1.1); tent.add(r); }
+    const fl = new THREE.PointLight('#ff8a3a', 0, 12); fl.position.set(3, 1, 0); tent.add(fl); this.campFire = fl;
+    this.add(tent);
+    this.col({ x: this.camp.x - 4, z: this.camp.z - 2, r: 2.2 });
+    const sc = Q.spawnItem('goldchest', this.camp.clone().add(V(0, 0, 2.5)), true, 'sharkchest');
+    this.sharkChest = sc;
+    this.sharkSeal = new THREE.Mesh(new THREE.SphereGeometry(1.3, 18, 12), new THREE.MeshBasicMaterial({ color: '#3fa0ff', transparent: true, opacity: 0.2, depthWrite: false }));
+    this.sharkSeal.position.copy(sc.pos).add(V(0, 0.4, 0)); this.add(this.sharkSeal);
+    // adanın etrafında yüzen köpekbalıkları (yüzeni ısırır)
+    this.sharks = [];
+    const sg = this.A.models.Characters_Shark;
+    if (sg) for (let i = 0; i < 3; i++) {
+      const o = SkeletonUtils.clone(sg.scene); o.scale.setScalar(1.1);
+      o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } });
+      const mx = new THREE.AnimationMixer(o), acts = {};
+      for (const c of sg.animations) acts[c.name] = mx.clipAction(c);
+      acts.Swim?.play();
+      this.add(o);
+      this.sharks.push({ o, mx, acts, ph: i * 2.1, r: sh.shore + 10 + i * 6, bite: 0 });
     }
 
     // ---------- Uçurum Adası: ipucu taşları, şifreli kapı ----------
@@ -343,6 +371,9 @@ export class Missions {
     if (s.door && !o.door) this.G.toast('Kaya yuvarlandı!', 'Uçurum Adası’nın mağarası açıldı');
     if (s.gate && !o.gate) this.G.toast('Kafes kalktı!', 'Daha derine');
     if (s.boss === 2 && o.boss !== 2) this.G.toast('Kemik Kaptan düştü!', 'Hazine odası açıldı');
+    if (s.shk === 1 && o.shk === 0) this.G.toast('Köpekbalığı kampı!', 'Kampı temizle');
+    if (s.shk === 2 && o.shk === 1) this.G.toast('KÖPEKBALIĞI REİSİ', 'Kampın sahibi geldi!');
+    if (s.shk === 3 && o.shk !== 3) this.G.toast('Reis düştü!', 'Sandığın mührü kırıldı');
     this.st = { ...s };
   }
 
@@ -375,7 +406,7 @@ export class Missions {
         s.defT += dt;
         const waves = [0, 32, 64];
         while (s.defW < 3 && s.defT >= waves[s.defW]) {
-          const n = 2 + s.defW, pool = ['skeleton', 'skeleton', 'headless', 'sharky'];
+          const n = 2 + s.defW, pool = ['skeleton', 'skeleton', 'headless', 'headless'];
           for (let i = 0; i < n; i++) C.queueSpawn(i * 0.6, pool[Math.min(3, Math.floor(Math.random() * (2 + s.defW)))], { isl: storm, at: this.firePos, dmin: 10, dmax: 16 });
           s.defW++; G.toast(`Dalga ${s.defW} / 3`, 'Ateşi koru!'); Q.dirty = true;
         }
@@ -389,6 +420,43 @@ export class Missions {
           }
           G.sfx.rise?.();
         }
+      }
+    }
+    // Köpekbalığı Resifi (kaptan)
+    const shI = G.world.named.shark;
+    this.campFire.intensity = s.shk < 3 ? 4 + Math.sin(t * 9) : 0;
+    this.sharkSeal.visible = s.shk < 3 && this.sharkChest.where === 'world';
+    this.sharkSeal.material.opacity = 0.16 + Math.sin(t * 3) * 0.05;
+    if (auth) {
+      const near = Q.players().some((q) => q.land && Math.hypot(q.p.x - this.camp.x, q.p.z - this.camp.z) < 22);
+      const alive = () => C.enemies.some((e) => !e.dead && e.isl === shI) || C.queue.some((q) => q.opts?.isl === shI);
+      if (s.shk === 0 && near) {
+        s.shk = 1; Q.dirty = true; G.toast('Köpekbalığı kampı!', 'Kampı temizle');
+        for (let i = 0; i < 4; i++) C.queueSpawn(0.3 + i * 0.5, 'sharky', { isl: shI, at: this.camp, dmin: 5, dmax: 11 });
+      } else if (s.shk === 1 && !alive()) {
+        s.shk = 2; Q.dirty = true; G.toast('KÖPEKBALIĞI REİSİ', 'Kampın sahibi geldi!'); G.sfx.horn?.();
+        this.reis = C.spawn('mako', { isl: shI, at: this.camp, dmin: 3, dmax: 6 });
+        for (let i = 0; i < 2; i++) C.queueSpawn(1 + i, 'sharky', { isl: shI, at: this.camp, dmin: 6, dmax: 10 });
+      } else if (s.shk === 2 && (!this.reis || this.reis.dead || !C.enemies.includes(this.reis)) && !alive()) {
+        s.shk = 3; Q.dirty = true; G.toast('Reis düştü!', 'Sandığın mührü kırıldı'); G.sfx.fixDone?.();
+      }
+    }
+    // yüzen köpekbalıkları: ada çevresinde döner, sudaki oyuncuyu ısırır (her ekran kendi oyuncusu için)
+    for (const k of this.sharks) {
+      k.mx.update(dt);
+      const a = t * 0.12 + k.ph, x = shI.x + Math.cos(a) * k.r, z = shI.z + Math.sin(a) * k.r;
+      let tx = x, tz = z;
+      if (P.mode === 'world' && P.inWater && Math.hypot(P.p.x - x, P.p.z - z) < 18) { tx = P.p.x; tz = P.p.z; }
+      k.o.position.x += (tx - k.o.position.x) * Math.min(1, dt * 1.2);
+      k.o.position.z += (tz - k.o.position.z) * Math.min(1, dt * 1.2);
+      k.o.position.y = -0.5 + Math.sin(t * 2 + k.ph) * 0.1;
+      const hx = tx - k.o.position.x, hz = tz - k.o.position.z;
+      if (Math.hypot(hx, hz) > 0.05) k.o.rotation.y = Math.atan2(hx, hz);
+      k.bite = Math.max(0, k.bite - dt);
+      if (P.mode === 'world' && P.inWater && k.bite <= 0 && Math.hypot(P.p.x - k.o.position.x, P.p.z - k.o.position.z) < 2.4) {
+        k.bite = 2; k.acts.Swim_Bite?.reset().setLoop(THREE.LoopOnce, 1).play();
+        C.hurt(15, V(P.p.x - k.o.position.x, 0, P.p.z - k.o.position.z).normalize(), false);
+        G.toast('Köpekbalığı!', 'Sudan çık!'); C.vfx.burstSparks(P.p.clone().add(V(0, 0.4, 0)), { n: 10, color: '#c0261d', speed: 4 });
       }
     }
     // ipucu taşları: okunanlar herkese görünür
@@ -434,7 +502,7 @@ export class Missions {
   islandOf(p) {
     const W = this.G.world.named;
     if (this.inDungeon(p)) return 'big';
-    for (const k of ['palm', 'skull', 'bar', 'big']) { const i = W[k]; if (Math.hypot(p.x - i.x, p.z - i.z) < i.shore * 1.6) return k; }
+    for (const k of ['palm', 'skull', 'bar', 'shark', 'big', 'casino']) { const i = W[k]; if (Math.hypot(p.x - i.x, p.z - i.z) < i.shore * 1.6) return k; }
     return null;
   }
   // ada durumu: 0 başlamadı, 1 sürüyor, 2 bitti
@@ -445,6 +513,7 @@ export class Missions {
     if (k === 'skull') return s.td ? (Q.skull.where === 'gone' || !Q.items.includes(Q.skull) ? 2 : 1) : (s.tp > 0 || this.tabletRead ? 1 : 0);
     if (k === 'bar') return s.def ? (has('cargo0') || has('cargo1') ? 1 : 2) : (s.wood > 0 ? 1 : 0);
     if (k === 'big') return s.tdoor ? (has('captain') ? 1 : 2) : (s.clues || s.door ? 1 : 0);
+    if (k === 'shark') return s.shk >= 3 ? (has('sharkchest') ? 1 : 2) : (s.shk > 0 ? 1 : 0);
     return 0;
   }
   lines(k) {
@@ -462,6 +531,11 @@ export class Missions {
       L.push([ok(s.fire), `Odun demetlerini işaret ateşine taşı (${s.wood}/4)`]);
       L.push([ok(s.def), s.fire && !s.def ? `Ateşi koru: dalga ${Math.max(1, s.defW)}/3` : 'Ateşi üç dalga boyunca koru']);
       L.push([ok(this.status('bar') === 2), 'Kayıp kargoyu gemiye taşı']);
+    } else if (k === 'shark') {
+      L.push([ok(s.shk >= 2), 'Kamptaki köpekbalığı adamları temizle']);
+      L.push([ok(s.shk >= 3), 'Köpekbalığı Reisi’ni yen']);
+      L.push([ok(this.status('shark') === 2), 'Reis’in sandığını gemiye taşı']);
+      L.push(['info', 'Suya girme: köpekbalıkları ısırır!']);
     } else if (k === 'big') {
       const n = [0, 1, 2].filter((i) => s.clues & (1 << i)).length;
       L.push([ok(n === 3 || s.door), `Adadaki yazıtları oku (${n}/3)`]);

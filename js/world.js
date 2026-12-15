@@ -177,6 +177,14 @@ export function buildWorld(scene, A, rng) {
   scatter(big, 12, (x, z, i) => place(cliffs[i % 4], x, z, { onIsland: big, scale: 3.5 + rng() * 1.5, col: 1.1 }), 0.5, 0.95);
   scatter(big, 18, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: big, col: 0.15, scale: 2.2 + rng() * 0.8 }), 0.1, 0.7);
 
+  // 6) Köpekbalığı Resifi (köpekbalığı adamların kampı)
+  const shark = addIsland(-330 * SPREAD, 70 * SPREAD, 50, 3.2, 3);
+  scatter(shark, 9, (x, z, i) => place(cliffs[i % 4], x, z, { onIsland: shark, scale: 1.8 + rng() * 1.2, col: 1.0 }), 0.6, 0.92);
+  scatter(shark, 10, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: shark, col: 0.15, scale: 2.1 }), 0.25, 0.85);
+  place('Environment_LargeBones', shark.x + 6, shark.z - 4, { onIsland: shark, scale: 2.6, col: 0.8 });
+  // 7) Kumar Koyu (ahtapot krupiyenin meyhanesi)
+  const casino = addIsland(200 * SPREAD, -110 * SPREAD, 30, 2.4, 3);
+  scatter(casino, 7, (x, z) => place(palms[Math.floor(rng() * 3)], x, z, { onIsland: casino, col: 0.15, scale: 2.1 }), 0.55, 0.9);
   // Denizde kayalık resifler
   const reef = (cx, cz, n, spread) => {
     for (let i = 0; i < n; i++) {
@@ -209,5 +217,5 @@ export function buildWorld(scene, A, rng) {
     }
     return h;
   };
-  return { islands, shipColliders, propColliders, groundHeight, group, platforms, port: portInfo, named: { port, palm: palmI, skull: skullI, bar, big } };
+  return { islands, shipColliders, propColliders, groundHeight, group, platforms, port: portInfo, named: { port, palm: palmI, skull: skullI, bar, big, shark, casino } };
 }

@@ -5,6 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { waterHeight } from './ocean.js';
 import { SHIP } from './ship.js';
 import { Missions } from './missions.js';
+import { Casino } from './casino.js';
 import { WEAPONS, RARITY } from './combat.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -104,6 +105,25 @@ export class Quest {
     for (const c of g.animations) this.makoActs[c.name] = this.makoMixer.clipAction(c);
     this.makoActs.Idle?.play();
     game.scene.add(this.mako); this.objs.push(this.mako);
+    // dükkân tezgâhı (Barbarossa'nın yanında)
+    {
+      const u = W.port.u, perp = W.port.perp, at = W.port.mako.clone().addScaledVector(u, -2.2).addScaledVector(perp, 3.2);
+      at.y = game.world.groundHeight(at.x, at.z);
+      const g = new THREE.Group(); g.position.copy(at); g.rotation.y = Math.atan2(u.x, u.z);
+      const wood = new THREE.MeshStandardMaterial({ color: '#7a5230', roughness: 0.9 });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 0.9), wood); top.position.y = 1.05; g.add(top);
+      const front = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 0.1), wood); front.position.set(0, 0.5, 0.4); g.add(front);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.06), new THREE.MeshStandardMaterial({ color: '#d8c49a' })); sign.position.set(0, 2.3, 0); g.add(sign);
+      for (const x of [-1.2, 1.2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.4, 0.1), wood); p.position.set(x, 1.2, 0); g.add(p); }
+      const c = document.createElement('canvas'); c.width = 256; c.height = 72; const cx = c.getContext('2d');
+      cx.fillStyle = '#4a2f12'; cx.font = '44px "Pirata One", serif'; cx.textAlign = 'center'; cx.fillText('DÜKKÂN', 128, 52);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.46), new THREE.MeshBasicMaterial({ map: t, transparent: true })); lab.position.set(0, 2.3, 0.04); g.add(lab);
+      const bomb = A.clone('Prop_Bomb'); bomb.scale.setScalar(0.5); bomb.position.set(-0.6, 1.11, 0); g.add(bomb);
+      const bot = A.clone('Prop_Bottle_1'); bot.scale.setScalar(0.5); bot.position.set(0.7, 1.11, 0.1); g.add(bot);
+      game.scene.add(g); this.objs.push(g);
+      this.shopPos = at;
+    }
 
     // Palmiye adasında kazı noktası
     const palm = W.named.palm;
@@ -147,8 +167,9 @@ export class Quest {
     this.revealT = 0;
 
     this.missions = new Missions(this);
+    this.casino = new Casino(game, A, W.named.casino);
     // adalara dağılmış nadirlikli hazineler
-    const N = W.named, spots = [[N.palm, 2, 0], [N.skull, 3, 1], [N.bar, 3, 1], [N.big, 2, 3]];
+    const N = W.named, spots = [[N.palm, 2, 0], [N.skull, 3, 1], [N.bar, 3, 1], [N.big, 2, 3], [N.shark, 3, 2]];
     let li = 0;
     for (const [isl, n, tier] of spots) for (let i = 0; i < n; i++) this.spawnItem(rollLoot(this.rand, tier), this.pickSpot(isl, 0.15, 0.85, 2), true, 'loot' + li++);
     // zindanın hazine odasında kesin bir destansı
@@ -230,6 +251,7 @@ export class Quest {
     this.place(it);
   }
   me() { return this.G.net?.active ? this.G.net.me : 'me'; }
+  myUp(k) { return this.up.p[this.me()]?.[k] || 0; }
   auth() { return !this.G.net?.client; }
   held() { const P = this.G.player; return P.held === 'loot' ? P.heldItem : null; }
   cursedHeld() { return this.held()?.def.cursed; }
@@ -401,6 +423,7 @@ export class Quest {
     if (!P.held) {
       for (const it of this.items) {
         if (it.where === 'held' || it.rising > 0.3) continue;
+        if (it.id === 'sharkchest' && (this.missions?.st.shk || 0) < 3) { list.push({ id: 'sealedS', world: it.obj.position.clone().add(V(0, 0.4, 0)), r: 1, reach: 3.2, text: 'Sandık mühürlü: Köpekbalığı Reisi’ni yen' }); continue; }
         if (it === this.skull && it.onPedestal && !this.missions?.st.td) { list.push({ id: 'sealed', world: it.obj.position.clone().add(V(0, 0.3, 0)), r: 1, reach: 3.2, text: 'Kafatası mühürlü: totemleri tabletteki sırayla uyandır' }); continue; }
         const col = it.def.rar !== undefined ? RARITY[it.def.rar].color : null;
         const nm = col ? `<span style="color:${col}">${it.def.name}</span>` : it.def.name;
@@ -412,7 +435,9 @@ export class Quest {
         list.push(e);
       }
     }
+    if (this.shopPos && P.mode === 'world') list.push({ id: 'shop', world: this.shopPos.clone().add(V(0, 1.3, 0)), r: 1.4, reach: 3.6, text: `<b>[E]</b> Dükkân <small>(kasa: ${this.wallet})</small>`, press: () => G.shop.open() });
     list.push(...this.missions.interactables());
+    list.push(...this.casino.interactables());
     return list;
   }
 
@@ -504,6 +529,7 @@ export class Quest {
       seed: this.seed, ph: this.phase, dl: this.delivered, day: this.day, wal: this.wallet, tot: this.total, up: this.up, why: this.why, dt: r2(this.dayT), dug: this.dug ? 1 : 0, gt: this.goldTriggered ? 1 : 0, so: this.skullOnShip ? 1 : 0,
       it: this.items.map((it) => [it.id, it.where, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.float ? 1 : 0, it.onPedestal ? 1 : 0, it.holder, it.kind]),
       ms: this.missions.snapshot(),
+      bj: this.casino.snapshot(),
     };
   }
   applySnapshot(s) {
@@ -520,6 +546,7 @@ export class Quest {
     }
     const ids = new Set();
     this.missions.applySnapshot(s.ms);
+    this.casino.applySnapshot(s.bj);
     for (const [id, where, x, y, z, fl, ped, holder, knd] of s.it) {
       ids.add(id);
       if (this.pend.has(id) && now - this.pend.get(id) < 1.5) continue; // kendi isteğimiz yolda
@@ -555,8 +582,10 @@ export class Quest {
       case 'deliver': if (this.phase === 'hunt') this.applyDeliver(it && it.holder === from ? it : null, m.gold || 0, from); break;
       case 'unearth': this.unearth(); break;
       case 'endday': this.nextDay(); break;
+      case 'buy': this.G.shop.apply(m.k, from); break;
       case 'take': if (it && it.where !== 'gone') { this.removeItem(it); this.dirty = true; } break;
       case 'm': this.missions.apply(m.op, m.arg, from); break;
+      case 'bj': this.casino.apply(m.op, m.arg, from); break;
       case 'hook': if (it && it.where === 'world') this.applyDrop(it, 'ship', V(...m.p), false); break;
     }
   }
@@ -564,6 +593,7 @@ export class Quest {
     for (const o of this.objs) o.removeFromParent();
     for (const it of this.items) { it.obj.removeFromParent(); it.beam?.removeFromParent(); }
     this.missions?.dispose();
+    this.casino?.dispose();
     if (this.G.player.held === 'loot') this.releaseLocal();
   }
 
@@ -651,7 +681,7 @@ export class Quest {
         const isl = G.world.islands.find((i) => i !== G.world.named.port && Math.hypot(pl.p.x - i.x, pl.p.z - i.z) < i.shore);
         this.nightCool = (k > 0.85 ? 30 : 45) / Math.sqrt(players.length);
         G.combat.spawn('skeleton', { isl, at: pl.p, dmin: 9, dmax: 14 });
-        if (k > 0.8 && Math.random() < 0.5) G.combat.spawn(Math.random() < 0.5 ? 'headless' : 'sharky', { isl, at: pl.p, dmin: 9, dmax: 14 });
+        if (k > 0.8 && Math.random() < 0.5) G.combat.spawn('headless', { isl, at: pl.p, dmin: 9, dmax: 14 });
       }
     }
     // sis perdesi: tayfanın gördüğü her yer açılır
@@ -661,6 +691,7 @@ export class Quest {
       for (const q of players) this.reveal(q.p, q.land ? 110 : 150);
     }
     this.missions.update(dt, t);
+    this.casino.update(dt, t, this.G.input);
     if (this.mapOpen && (this._mapT = (this._mapT || 0) - dt) < 0) { this._mapT = 0.25; this.drawMap(); }
     this.hud();
   }
@@ -714,7 +745,7 @@ export class Quest {
       const M = this.missions, P = G.player;
       const wp = P.mode === 'ship' ? G.ship.root.localToWorld(P.p.clone()) : P.p;
       const here = M.islandOf(wp);
-      const ISL = [['palm', 'Palmiye Adası', 'kolay'], ['skull', 'Kafatası Adası', 'bulmaca'], ['bar', 'Fırtına Burnu', 'savunma'], ['big', 'Uçurum Adası', 'zindan']];
+      const ISL = [['palm', 'Palmiye Adası', 'kolay'], ['skull', 'Kafatası Adası', 'bulmaca'], ['bar', 'Fırtına Burnu', 'savunma'], ['shark', 'Köpekbalığı Resifi', 'kamp baskını'], ['big', 'Uçurum Adası', 'zindan']];
       for (const [k, name, tag] of ISL) {
         const st = M.status(k);
         lines.push([st === 2 ? 'ok' : k === here ? 'here' : 'isl', `${name} <small>· ${tag}</small>${st === 1 ? ' <small>· sürüyor</small>' : ''}`]);
@@ -786,7 +817,7 @@ export class Quest {
     g.strokeStyle = 'rgba(90,60,20,0.15)'; g.lineWidth = 1;
     for (let x = Math.ceil(x0 / 200) * 200; x <= x1; x += 200) { g.beginPath(); g.moveTo(px(x), 0); g.lineTo(px(x), H); g.stroke(); }
     for (let z = Math.ceil(z0 / 200) * 200; z <= z1; z += 200) { g.beginPath(); g.moveTo(0, pz(z)); g.lineTo(W, pz(z)); g.stroke(); }
-    const names = new Map([[G.world.named.port, 'Liman'], [G.world.named.palm, 'Palmiye Adası'], [G.world.named.skull, 'Kafatası Adası'], [G.world.named.bar, 'Fırtına Burnu'], [G.world.named.big, 'Uçurum Adası']]);
+    const names = new Map([[G.world.named.port, 'Liman'], [G.world.named.palm, 'Palmiye Adası'], [G.world.named.skull, 'Kafatası Adası'], [G.world.named.bar, 'Fırtına Burnu'], [G.world.named.big, 'Uçurum Adası'], [G.world.named.shark, 'Köpekbalığı Resifi'], [G.world.named.casino, 'Kumar Koyu']]);
     for (const isl of G.world.islands) {
       g.beginPath();
       for (let k = 0; k <= 48; k++) {

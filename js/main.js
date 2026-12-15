@@ -19,6 +19,7 @@ import { Naval } from './naval.js';
 import { Radar } from './radar.js';
 import { Hold } from './hold.js';
 import { BodyProps } from './bodyprops.js';
+import { Shop, applyUpgrades } from './shop.js';
 import { Wheel, makeMapItem, makeCompassItem, updateTools, TOOLS } from './tools.js';
 import { WEAPONS, RARITY } from './combat.js';
 
@@ -192,6 +193,8 @@ class Game {
     // kişisel envanter (koşu boyunca kalır): silah → nadirlik, bomba sayısı
     this.inv = { sword: 0, pistol: 0, bombs: 0 };
     this.radar = new Radar(this);
+    this.shop = new Shop(this);
+    this.drunk = 0;
     this.ambar = new Hold(this, A);
     this.net = new Net(this);
     this.settings = new Settings(this);
@@ -222,7 +225,8 @@ class Game {
     bucket.add(wdisc); bucket.userData.water = wdisc;
     const wood = this.A.clone('UI_Wood'); wood.scale.setScalar(0.62);
     for (const o of [bucket, wood]) o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
-    this.player.setItemModels({ bucket, plank: wood, map: makeMapItem(), compass: makeCompassItem() });
+    const rum = this.A.clone('Prop_Bottle_1'); rum.scale.setScalar(0.3); rum.traverse((m) => { if (m.isMesh) { m.castShadow = false; } });
+    this.player.setItemModels({ bucket, plank: wood, map: makeMapItem(), compass: makeCompassItem(), rum });
     this.player.bodyProps = new BodyProps(this.player.body, this.A);
     if (this.combat) this.combat.attach(this.player);
   }
@@ -237,6 +241,7 @@ class Game {
     const I = this.input;
     const key = (e, down) => {
       if (!this.playing) return;
+      if (down && !e.repeat && this.mode === 'sail' && this.quest?.casino?.key(e.code)) return;
       switch (e.code) {
         case 'KeyW': case 'ArrowUp': I.f = down ? 1 : 0; break;
         case 'KeyS': case 'ArrowDown': I.b = down ? 1 : 0; break;
@@ -250,6 +255,7 @@ class Game {
         case 'KeyZ': I.trimL = down; break;
         case 'Digit3': if (down) this.setTool('map'); break;
         case 'Digit6': if (down) this.setTool('bomb'); break;
+        case 'Digit7': if (down) this.setTool('rum'); break;
         case 'Digit4': if (down) this.setTool('compass'); break;
         case 'Digit5': if (down) this.setTool('hands'); break;
         case 'Tab': case 'KeyB': {
@@ -322,6 +328,7 @@ class Game {
     });
     addEventListener('keydown', (e) => {
       if (e.code !== 'Escape') return;
+      if (this.shop.isOpen) { if (performance.now() - this.pauseT > 300) this.shop.close(); return; }
       if (this.settings.isOpen) { if (this.settings.fromMenu) this.settings.close(); else if (performance.now() - this.pauseT > 300) this.closePause(); }
       else if (this.playing && !document.pointerLockElement) this.openPause();
     });
@@ -483,7 +490,8 @@ class Game {
     const vel = dir.clone().multiplyScalar(5).add(new THREE.Vector3(0, 2.5, 0)).add(S.velocity);
     this.drops.emit(p, vel, 90, 1.6, 0.09, 1.4);
     if (this.net.active) this.net.fx({ k: 'splash', o: [p.x, p.y, p.z], v: [vel.x, vel.y, vel.z] });
-    if (overboard) { S.flood = Math.max(0, S.flood - 0.05); this.net.ctrl({ bail: 0.05 }); setTimeout(() => this.sfx.splash(0.6), 500); }
+    const bail = 0.05 * (1 + 0.5 * (S.upg?.bucket || 0));
+    if (overboard) { S.flood = Math.max(0, S.flood - bail); this.net.ctrl({ bail }); setTimeout(() => this.sfx.splash(0.6), 500); }
   }
 
   dropItem() {
@@ -550,6 +558,16 @@ class Game {
     if (this.mode === 'sail' && this.quest && live) this.quest.update(dt, t);
     this.net.update(dt);
     this.naval.update(dt, t, I);
+    applyUpgrades(this);
+    // rom: elde şişe varken sol tık iç; sarhoşluk zamanla geçer
+    if (P.tool === 'rum' && !P.held && I.lmbPressed && this.playing && P.activity.kind !== 'drink') this.drink();
+    if (P.activity.kind === 'drink' && P.activity.t > 1.0) P.activity = { kind: 'idle', t: 0 };
+    this.drunk = Math.max(0, this.drunk - dt * 0.022);
+    if (this.drunk > 0.05) {
+      // sarhoş: bakış hafifçe kayar, ara sıra hıçkırık
+      P.yaw += Math.sin(t * 0.55) * 0.0025 * this.drunk;
+      if (this.drunk > 0.45 && Math.random() < dt * 0.12) { this.sfx.hic?.(); this.shake = Math.max(this.shake, 0.15); }
+    }
     this.ambar.update(dt);
     P.update(dt, t, I, S, this.world, this.events);
     if (P.inWater && P.mode === 'world' && (P.held === 'bucket' || P.held === 'plank')) this.dropItem();
@@ -561,6 +579,9 @@ class Game {
     // kamera
     P.cameraPose(S, this.camera, t);
     this.naval.cameraAdjust(this.camera);
+    if (this.drunk > 0.05) { const d = Math.min(1.2, this.drunk); this.camera.rotateZ(Math.sin(t * 1.1) * 0.08 * d); this.camera.rotateX(Math.sin(t * 0.8 + 1) * 0.02 * d); }
+    const fl = this.drunk > 0.05 ? `blur(${(Math.min(1.2, this.drunk) * 1.4).toFixed(2)}px) saturate(${(1 + this.drunk * 0.4).toFixed(2)})` : '';
+    if (this.renderer.domElement.style.filter !== fl) this.renderer.domElement.style.filter = fl;
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 1.8);
       const s = this.shake * 0.08;
@@ -657,7 +678,7 @@ class Game {
   }
   // sahip olunan eşyalar (çark için)
   toolList() {
-    const icons = { sword: '⚔', axe: '🪓', pistol: '✹', rifle: '➶', shotgun: '✸', bomb: '💣' };
+    const icons = { sword: '⚔', axe: '🪓', pistol: '✹', rifle: '➶', shotgun: '✸', bomb: '💣', rum: '🍾' };
     const list = [];
     for (const k of ['sword', 'axe', 'pistol', 'rifle', 'shotgun', 'bomb']) {
       if (this.inv[k] === undefined) continue;
@@ -665,9 +686,27 @@ class Game {
       const r = RARITY[this.inv[k]];
       list.push({ id: k, icon: icons[k], name: `${WEAPONS[k].name}${k === 'bomb' ? ' ×' + this.inv.bombs : ''}`, color: r.color });
     }
+    if (this.inv.rum > 0) list.push({ id: 'rum', icon: icons.rum, name: `Rom ×${this.inv.rum}`, key: '7' });
     return [...list, ...TOOLS.filter((t) => !WEAPONS[t.id])];
   }
-  owns(id) { return !WEAPONS[id] || (this.inv[id] !== undefined && (id !== 'bomb' || this.inv.bombs > 0)); }
+  owns(id) { if (id === 'rum') return (this.inv.rum || 0) > 0; return !WEAPONS[id] || (this.inv[id] !== undefined && (id !== 'bomb' || this.inv.bombs > 0)); }
+  // dükkân/hediye: silah, bomba ya da rom
+  giveItem(g) {
+    if (g.rum) { this.inv.rum = (this.inv.rum || 0) + g.rum; this.toast(`+${g.rum} rom şişesi`, '7 ile eline al, sol tıkla iç'); this.sfx.pickup?.(); }
+    if (g.bombs) { this.inv.bombs = (this.inv.bombs || 0) + g.bombs; this.inv.bomb ??= 0; this.toast(`+${g.bombs} bomba`, '6 ile eline al, sol tıkla at'); this.sfx.pickup?.(); }
+    if (g.w) this.addGear(g.w, g.r);
+  }
+  // rom: can + cesaret, ama ekran sallanır
+  drink(free = false) {
+    const P = this.player;
+    if (!free) { if ((this.inv.rum || 0) <= 0) return; this.inv.rum--; }
+    this.drunk = Math.min(1.25, this.drunk + 0.35);
+    this.combat.hp = Math.min(this.combat.maxHp, this.combat.hp + 15);
+    P.activity = { kind: 'drink', t: 0 };
+    this.sfx.gulp?.();
+    if (this.drunk > 0.9) this.toast('Hık!', 'Dünya biraz dönüyor…');
+    if (!free && (this.inv.rum || 0) <= 0) setTimeout(() => { if (this.player.tool === 'rum') this.setTool('sword'); }, 900);
+  }
   cycleClass(cls) {
     const own = Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === cls && this.owns(k));
     if (!own.length) return;

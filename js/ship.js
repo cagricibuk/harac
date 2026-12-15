@@ -321,7 +321,7 @@ export class Ship {
     const wdot = f.x * wind.dir.x + f.z * wind.dir.z;
     const sail = this.sailInfo = sailModel(this.yaw, f, wind, this.trim);
     const eff = sail.pol * sail.trimEff;
-    let target = 13 * sailPow * eff * wind.strength * (1 - 0.6 * this.flood);
+    let target = 13 * sailPow * eff * wind.strength * (1 - 0.6 * this.flood) * (1 + 0.08 * (this.upg?.sail || 0));
     if (this.anchorDown) target = 0;
     const accel = this.anchorDown ? 1.6 : (target > this.speed ? 0.22 : 0.35);
     this.speed += (target - this.speed) * Math.min(1, accel * dt);
@@ -360,7 +360,7 @@ export class Ship {
 
     // Su basması
     const open = this.openHoles().length;
-    this.flood = Math.min(1, this.flood + open * 0.0055 * dt);
+    this.flood = Math.min(1, this.flood + open * 0.0055 * dt * (1 - 0.2 * (this.upg?.hull || 0)));
     if (this.flood >= 1 && !this.sinking) { this.sinking = 0.001; events.push({ type: 'sinking' }); }
     if (this.sinking) this.sinking += dt;
 

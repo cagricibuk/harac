@@ -82,7 +82,7 @@ export class Net {
     [this.sendCtrl, R._c] = R.makeAction('ctrl');
     // sefer ve dövüş
     const acts = {};
-    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take', 'fire', 'ps', 'hurt', 'fx', 'pdmg']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
+    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take', 'fire', 'ps', 'hurt', 'fx', 'pdmg', 'give']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
     this.acts = acts;
     R._h((d, id) => this.onHello(d, id));
     R._p((d, id) => this.remotes.get(id)?.target(d, this.G));
@@ -120,6 +120,7 @@ export class Net {
       case 'fire': if (this.isHost) G.naval.remoteFire(d, id); break;
       case 'ps': if (fromHost) G.naval.applySnapshot(d); break;
       case 'fx': G.remoteFx?.(d, id); break;
+      case 'give': if (fromHost) G.giveItem(d); break;
       case 'pdmg': if (this.isHost) { const p = G.naval.pirates.find((q) => q.id === d.id); if (p) G.naval.bombPirate(p, d.dmg); } break;
       case 'hurt': if (fromHost && G.combat.dead <= 0) G.combat.hurt(d.dmg, new THREE.Vector3(d.d[0], 0, d.d[1]), false); break;
     }
@@ -190,7 +191,7 @@ export class Net {
       const anim = Math.max(0, ANIMS.indexOf(P.curAnim));
       const yaw = P.mode === 'ship' ? P.yaw : P.yaw;
       const r = (x) => Math.round(x * 100) / 100;
-      this.sendP([P.mode === 'ship' ? 0 : 1, r(P.p.x), r(P.p.y), r(P.p.z), r(yaw), r(P.pitch), anim, P.inWater ? 1 : 0, this.talkLevel() > 0.06 ? 1 : 0, Math.max(0, HELD_CODES.indexOf(P.held)), G.combat.dead > 0 ? 1 : 0, Math.max(0, TOOL_CODES.indexOf(P.tool))]);
+      this.sendP([P.mode === 'ship' ? 0 : 1, r(P.p.x), r(P.p.y), r(P.p.z), r(yaw), r(P.pitch), anim, P.inWater ? 1 : 0, this.talkLevel() > 0.06 ? 1 : 0, Math.max(0, HELD_CODES.indexOf(P.held)), G.combat.dead > 0 ? 1 : 0, Math.max(0, TOOL_CODES.indexOf(P.tool)), Math.round((G.drunk || 0) * 10)]);
     }
     if (this.isHost) {
       this.shipT -= dt;
@@ -406,7 +407,8 @@ class Remote {
     this.cur = n;
   }
   target(d) {
-    const [mode, x, y, z, yaw, , anim, inWater, , held, dead, tool] = d;
+    const [mode, x, y, z, yaw, , anim, inWater, , held, dead, tool, drunk] = d;
+    this.drunk = (drunk || 0) / 10;
     this.dead = !!dead; this.heldItem = HELD_CODES[held] || null; this.tool = TOOL_CODES[tool ?? 0] || 'sword';
     const G = this.G;
     if (mode !== this.mode || !this.has) {
@@ -422,7 +424,7 @@ class Remote {
     this.p.lerp(this.tp, a);
     this.yaw += Math.atan2(Math.sin(this.tyaw - this.yaw), Math.cos(this.tyaw - this.yaw)) * a;
     this.body.position.copy(this.p); if (this.inWater) this.body.position.y += 0.15;
-    this.body.rotation.set(0, this.yaw + Math.PI, 0);
+    this.body.rotation.set(0, this.yaw + Math.PI, this.drunk ? Math.sin(performance.now() / 450 + this.slot) * 0.13 * Math.min(1, this.drunk) : 0);
     const an = ANIMS[this.anim] || 'Idle';
     if (an === 'Sword' && this.cur !== 'Sword' && this.tool === 'sword' && !this.heldItem && this.vol() > 0.1) this.G.sfx.swoosh?.(this.vol());
     this.play(an);

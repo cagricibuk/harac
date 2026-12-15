@@ -529,6 +529,14 @@ export class Player {
           ipos = new THREE.Vector3(-0.04, y, z); irot = new THREE.Euler(0.2, 0.3, 0);
           L.set(-0.22, y + 0.02, z + 0.05);
           R.set(0.2, y + 0.06 + rh * 0.16, z + 0.08 - rh * 0.05);
+        } else if (this.tool === 'rum' && it.rum) {
+          // rom şişesi: sağ elde; içerken ağza kalkar
+          item = it.rum;
+          const d = A.kind === 'drink' ? Math.sin(Math.min(1, A.t / 0.9) * Math.PI) : 0;
+          const y = -0.3 + walk * 0.012 + d * 0.22;
+          ipos = new THREE.Vector3(0.16 - d * 0.12, y, -0.42 + d * 0.22); irot = new THREE.Euler(-d * 1.9, 0, 0.15);
+          L.set(-0.27, -0.62 + walk * 0.04, -0.28); R.set(0.17 - d * 0.12, y - 0.08, -0.38 + d * 0.2);
+          k = 16;
         } else if (this.tool === 'map' && it.map) {
           // harita: iki elle önde, hafif eğik
           item = it.map;

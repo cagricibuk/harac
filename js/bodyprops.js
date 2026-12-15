@@ -17,9 +17,10 @@ export const PROP_DEFS = {
   rifle: { model: 'Weapon_Rifle', hand: 'R', size: 1.1, pos: V(-0.05, 0.06, 0), rot: E(0, Math.PI, 0) },
   shotgun: { model: 'Weapon_DoubleShotgun', hand: 'R', size: 0.75, pos: V(-0.05, 0.06, 0), rot: E(0, Math.PI, 0) },
   bomb: { model: 'Prop_Bomb', hand: 'R', size: 0.26, pos: V(0, 0.08, 0.03), rot: E(0, 0, 0) },
+  rum: { model: 'Prop_Bottle_1', hand: 'R', size: 0.28, pos: V(0, 0.06, 0.03), rot: E(0, 0, 0) },
   plank: { model: 'UI_Wood', hand: 'R', size: 0.7, pos: V(-0.1, 0.06, 0), rot: E(0, 0, Math.PI / 2) },
 };
-export const TOOL_CODES = ['sword', 'pistol', 'map', 'compass', 'hands', 'axe', 'rifle', 'shotgun', 'bomb'];
+export const TOOL_CODES = ['sword', 'pistol', 'map', 'compass', 'hands', 'axe', 'rifle', 'shotgun', 'bomb', 'rum'];
 export const HELD_CODES = [null, 'bucket', 'plank', 'loot'];
 
 const findBone = (root, name) => { let b = null; root.traverse((o) => { if (!b && o.isBone && o.name.replace(/[.\s]/g, '') === name) b = o; }); return b; };

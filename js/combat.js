@@ -19,7 +19,7 @@ export const TYPES = {
   headless: { model: 'Characters_Skeleton_Headless', name: 'Kafasız İskelet', hp: 40, speed: 4.8, dmg: 9, reach: 1.8, windup: 0.38, scale: 1.0, poise: 0, fx: 'bone', gold: [5, 10], moves: ['swing', 'lunge', 'lunge'] },
   sharky: { model: 'Characters_Sharky', name: 'Sharky', hp: 100, speed: 4.0, dmg: 16, reach: 2.0, windup: 0.5, scale: 1.1, poise: 1, fx: 'water', gold: [12, 22], moves: ['swing', 'swing', 'lunge'] },
   boss: { model: 'Characters_Skeleton', name: 'Kemik Kaptan', hp: 460, speed: 3.1, dmg: 26, reach: 2.7, windup: 0.7, scale: 1.9, poise: 2, fx: 'bone', gold: [70, 100], moves: ['swing', 'slam', 'swing'], cost: 2 },
-  mako: { model: 'Characters_Mako', name: 'Mako', hp: 240, speed: 3.2, dmg: 24, reach: 2.5, windup: 0.75, scale: 1.4, poise: 2, fx: 'water', gold: [40, 60], moves: ['swing', 'slam'], cost: 2 },
+  mako: { model: 'Characters_Mako', name: 'Köpekbalığı Reisi', hp: 240, speed: 3.2, dmg: 24, reach: 2.5, windup: 0.75, scale: 1.4, poise: 2, fx: 'water', gold: [40, 60], moves: ['swing', 'slam'], cost: 2 },
 };
 export const TYPE_LIST = Object.keys(TYPES);
 // silahlar: yakın dövüş, ateşli, atılan. Nadirlik hasarı çarpar.
@@ -447,7 +447,7 @@ export class Combat {
   startSwing(def) {
     const Pl = this.G.player;
     // balta: daha yavaş, daha ağır; nadirlik ve keskinlik yükseltmesi hasarı artırır
-    const W = this.W(), sp = W.speed || 1, up = 1 + 0.15 * (this.G.quest?.myUp?.('blade') || 0);
+    const W = this.W(), sp = W.speed || 1, up = (1 + 0.15 * (this.G.quest?.myUp?.('blade') || 0)) * (1 + 0.2 * Math.min(1, this.G.drunk || 0));
     if (sp !== 1 || W.dmg !== 1 || this.rar() !== 1 || up !== 1) def = { ...def, dur: def.dur / sp, wind: (def.wind || 0) / sp, act: def.act.map((a) => a / sp), dmg: def.dmg * W.dmg * this.rar() * up, kb: (def.kb || 3) * (W.dmg > 1 ? 1.3 : 1) };
     this.swing = { def, t: 0, hit: new Set() };
     this.G.sfx.swoosh?.(def.heavy ? 1.4 : 1);
@@ -1108,6 +1108,8 @@ export class Combat {
   }
   hurt(dmg, dir, blocked) {
     const G = this.G, Pl = G.player;
+    // zırh ve rom cesareti hasarı azaltır
+    dmg *= (this.armor ?? 1) * (1 - 0.1 * Math.min(1, G.drunk || 0));
     if (!this.god) this.hp -= dmg;
     this.hurtT = blocked ? 0.25 : 0.6;
     G.shake = Math.max(G.shake, blocked ? 0.2 : 0.55);

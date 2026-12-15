@@ -4,7 +4,7 @@ const CATS = {
   ambient: ['splash'],
   ship: ['step', 'creak', 'knock', 'scoop', 'throwWater', 'sail', 'tick', 'chain', 'crash', 'pickup', 'drop', 'fixDone', 'bell', 'dig', 'heavy'],
   combat: ['cannon', 'woodHit', 'swoosh', 'charge', 'draw', 'hitBone', 'hitFlesh', 'gunshot', 'reloadClick', 'dryClick', 'clang', 'parry', 'hurt', 'enemyDie', 'growl', 'dodge', 'glint', 'taunt', 'slam', 'poof', 'thud', 'rise'],
-  ui: ['horn', 'sinkJingle', 'coin', 'eat', 'sell', 'mako'],
+  ui: ['horn', 'sinkJingle', 'coin', 'eat', 'sell', 'mako', 'gulp', 'hic', 'cardFlip', 'chips'],
 };
 export class Sfx {
   constructor() {
@@ -162,6 +162,10 @@ export class Sfx {
     this.tone({ freq: 196, dur: 0.9, type: 'sawtooth', gain: 0.12, attack: 0.08 });
     this.tone({ freq: 147, dur: 1.3, type: 'sawtooth', gain: 0.12, attack: 0.08, delay: 0.75 });
   }
+  gulp() { for (let i = 0; i < 3; i++) this.burst({ dur: 0.14, type: 'lowpass', f0: 700, f1: 250, gain: 0.3, delay: i * 0.22, buf: 'brown' }); }
+  hic() { this.tone({ freq: 520, f1: 900, dur: 0.12, type: 'triangle', gain: 0.25 }); }
+  cardFlip() { this.burst({ dur: 0.07, f0: 3000, q: 1.5, gain: 0.18 }); }
+  chips() { for (let i = 0; i < 4; i++) this.tone({ freq: 1800 + Math.random() * 900, dur: 0.05, type: 'triangle', gain: 0.08, delay: i * 0.04 }); }
   rise() { this.burst({ dur: 0.8, type: 'lowpass', f0: 900, f1: 200, gain: 0.25, buf: 'brown', attack: 0.1 }); }
 
   update(dt, s) {

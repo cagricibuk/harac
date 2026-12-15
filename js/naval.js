@@ -48,7 +48,7 @@ class Pirate {
     this.root = N.makeHull();
     // tayfa: köpekbalığı adamlar ve iskeletler
     this.mixers = [];
-    const crew = [['Characters_Sharky', SHIP.helm.clone(), Math.PI / 2], ['Characters_Skeleton', V(-1.12, SHIP.mainDeckY, 1.9), 0], ['Characters_Sharky', V(4.3, SHIP.mainDeckY, -1.9), Math.PI], ['Characters_Skeleton_Headless', V(-12.5, SHIP.foreDeckY + 0.4, 0), -Math.PI / 2]];
+    const crew = [['Characters_Skeleton', SHIP.helm.clone(), Math.PI / 2], ['Characters_Skeleton', V(-1.12, SHIP.mainDeckY, 1.9), 0], ['Characters_Skeleton_Headless', V(4.3, SHIP.mainDeckY, -1.9), Math.PI], ['Characters_Skeleton_Headless', V(-12.5, SHIP.foreDeckY + 0.4, 0), -Math.PI / 2]];
     for (const [name, p, ry] of crew) {
       const g = N.A.models[name]; if (!g) continue;
       const o = SkeletonUtils.clone(g.scene);
@@ -272,7 +272,7 @@ export class Naval {
   fireCannon(c) {
     const G = this.G;
     const { o, v } = this.shot(c);
-    c.reload = 3.2; c.recoil = 1;
+    c.reload = 3.2 * (1 - 0.15 * (this.G.ship.upg?.cannon || 0)); c.recoil = 1;
     G.shake = Math.max(G.shake, 0.45);
     G.player.pitch += 0.03;
     this.muzzleFx(o, v.clone().normalize());
@@ -373,7 +373,7 @@ export class Naval {
     this.hitFx(b.p);
     p.flash = 1;
     if (!b.auth) return;
-    p.hp -= 13;
+    p.hp -= 13 * (1 + 0.2 * (this.G.ship.upg?.cannon || 0));
     if (b.by === (this.G.net?.me || 'me')) this.G.combat.marker = 0.25;
     if (p.hp <= 0 && p.sinkT <= 0) this.sinkPirate(p);
   }

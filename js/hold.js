@@ -80,6 +80,7 @@ export class Hold {
     list.push({ id: 'ladder', local: V(HOLD.hatch.x + 0.45, HOLD.floor + 1.2, 0), r: 0.7, text: '<b>[E]</b> Güverteye çık', press: () => this.go(false) });
     if (!P.held) list.push({ id: 'hplank', local: this.plankSpot.clone().add(V(0, 0.9, 0)), r: 0.55, text: '<b>[E]</b> Tahta al', press: () => { P.held = 'plank'; P.activity = { kind: 'grab', t: 0 }; G.sfx.pickup(); } });
     list.push({ id: 'food', local: this.foodSpot.clone().add(V(0, 0.95, 0)), r: 0.55, text: G.combat.hp < G.combat.maxHp ? '<b>[E]</b> Erzaktan ye (+40 can)' : 'Erzak fıçısı (canın dolu)', press: () => this.eat() });
+    list.push({ id: 'rumbar', local: V(-2.4, HOLD.floor + 0.95, -1.9), r: 0.6, text: '<b>[E]</b> Rom fıçısından bir yudum', press: () => { if (this.rumCool > 0) return; this.rumCool = 4; G.drink(true); } });
     list.push({ id: 'table', local: this.tableSpot.clone().add(V(0, 0.9, 0)), r: 0.8, text: '<b>[E]</b> Harita masası', press: () => G.quest.toggleMap() });
     return list;
   }
@@ -99,7 +100,7 @@ export class Hold {
   }
   update(dt) {
     const G = this.G, S = G.ship, P = G.player;
-    this.eatCool = Math.max(0, this.eatCool - dt);
+    this.eatCool = Math.max(0, this.eatCool - dt); this.rumCool = Math.max(0, (this.rumCool || 0) - dt);
     // su: güverteden önce ambar dolar
     const lvl = Math.min(1, S.flood * 1.5);
     this.water.visible = lvl > 0.01;
