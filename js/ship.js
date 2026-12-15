@@ -72,6 +72,8 @@ export class Ship {
     const islands = findIslands(geo);
     for (const isl of islands) isl.kind = classify(isl);
     this.warp(geo, islands);
+    // gemideki eski toplar gizlenir: yerlerine döndürülebilir toplar gelir (naval.js)
+    for (const c of this.propClusters) if (c.members.length === 27 && Math.abs(c.center.z) > 3) for (const m of c.members) m.kind = 'cannonOld';
     const groups = {};
     for (const isl of islands) {
       const k = isl.kind;
@@ -119,7 +121,7 @@ export class Ship {
     const pos = geo.attributes.position;
     for (const isl of islands) {
       const k = isl.kind;
-      if (k !== 'static' && k !== 'wheel') continue;
+      if (k !== 'static' && k !== 'wheel' && k !== 'cannonOld') continue;
       if (isl.origMinY > 3.0) continue;
       if (isl.flatDetail) continue; // ızgara vb. ince detaylar takılmasın
       colTris.push(...isl.tris);
@@ -168,6 +170,7 @@ export class Ship {
       c.flat = e.y < 0.15;
       for (const m of c.members) propOf.set(m, c);
     }
+    this.propClusters = [...clusters.values()].filter((c) => c.newCenter).map((c) => ({ center: c.newCenter.clone(), size: c.box.getSize(new THREE.Vector3()).multiplyScalar(c.s), members: c.members, s: c.s }));
     const done = new Uint8Array(pos.count);
     const v = new THREE.Vector3(), n = new THREE.Vector3();
     for (const isl of islands) {

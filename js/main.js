@@ -15,6 +15,7 @@ import { Combat } from './combat.js';
 import { Quest, seedFrom } from './quest.js';
 import { Net } from './net.js';
 import { Settings } from './settings.js';
+import { Naval } from './naval.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 const $ = (s) => document.querySelector(s);
@@ -32,6 +33,9 @@ const FILES = ['Ship_Large', 'Characters_Henry', 'Characters_Anne', 'Characters_
 const BUNDLE_BYTES = 8869617;
 const COMBAT_BYTES = 5100550;
 const COMBAT_FILES = ['Characters_Skeleton', 'Characters_Skeleton_Headless', 'Characters_Sharky', 'Characters_Mako', 'Weapon_Cutlass', 'Weapon_Pistol', 'Prop_Coins', 'UI_ChickenLeg'];
+
+// deniz savaşı modelleri (yalnızca GitHub Pages sürümünde ayrı .glb olarak)
+const SEA_FILES = ['Prop_Cannon', 'Prop_CannonBall', 'Ship_Small'];
 
 // Modeller JSON paketlerinde (base64 GLB) geliyor
 async function loadPack(url, bytes, names, models, onProgress) {
@@ -66,7 +70,7 @@ async function loadAll(onProgress) {
   try { const r = await fetch('assets/manifest.json'); if (r.ok) manifest = await r.json(); } catch { /* paket modu */ }
   if (manifest) {
     const loader = new GLTFLoader();
-    const names = [...FILES, ...COMBAT_FILES];
+    const names = [...FILES, ...COMBAT_FILES, ...SEA_FILES];
     let n = 0;
     await Promise.all(names.map(async (f) => {
       const g = await loader.loadAsync(`assets/${f}.glb`);
@@ -179,6 +183,7 @@ class Game {
     this.combat = new Combat(this, A);
     this.combat.attach(this.player);
     this.quest = new Quest(this, A);
+    this.naval = new Naval(this, A);
     this.net = new Net(this);
     this.settings = new Settings(this);
     this.settings.apply();
@@ -390,6 +395,7 @@ class Game {
       }
     }
     if (this.mode === 'sail' && this.quest) list.push(...this.quest.interactables());
+    if (this.mode === 'sail') list.push(...this.naval.interactables());
     return list;
   }
 
@@ -415,6 +421,7 @@ class Game {
       else if (this.ship.flood > 0.02) best = { id: 'hint', text: 'Su biriken ana güverteye in' };
     }
     if (!best && P.mode === 'world' && P.nearHull && P.inWater !== undefined) best = { id: 'climb', text: '<b>[E]</b> Gemiye tırman', press: () => { P.climbAboard(this.ship); this.sfx.splash(0.5); } };
+    if (P.locked === 'cannon') best = { id: 'uncannon', text: this.naval.prompt(), press: () => this.naval.dismount() };
     if (P.locked === 'wheel') best = { id: 'unwheel', text: P.helmCam ? '<b>A / D</b> dümen · <b>fare</b> etrafa bak · <b>teker</b> yakınlaş · <b>V</b> 1. şahıs · <b>[E]</b> bırak' : '<b>A / D</b> dümeni çevir · <b>V</b> geniş kamera · <b>[E]</b> bırak', press: () => { P.locked = null; P.activity = { kind: 'idle', t: 0 }; } };
     return best;
   }
@@ -483,6 +490,7 @@ class Game {
     if (this.combat && live) this.combat.update(dt, t, I);
     if (this.mode === 'sail' && this.quest && live) this.quest.update(dt, t);
     this.net.update(dt);
+    this.naval.update(dt, t, I);
     P.update(dt, t, I, S, this.world, this.events);
     if (P.inWater && P.mode === 'world' && (P.held === 'bucket' || P.held === 'plank')) this.dropItem();
 
@@ -492,6 +500,7 @@ class Game {
 
     // kamera
     P.cameraPose(S, this.camera, t);
+    this.naval.cameraAdjust(this.camera);
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 1.8);
       const s = this.shake * 0.08;
@@ -502,6 +511,7 @@ class Game {
     this.camera.updateMatrixWorld(true);
     this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
     P.updateHands(dt, t, this.camera, S);
+    this.naval.afterCamera();
 
     // efektler
     this.fx(dt, t);
@@ -554,6 +564,7 @@ class Game {
     if (this.quest.seed === seed) return;
     this.quest.dispose();
     this.combat.clear();
+    this.naval.clear();
     for (const l of this.combat.loot) l.obj.removeFromParent();
     this.combat.loot = [];
     this.quest = new Quest(this, this.A, seed);

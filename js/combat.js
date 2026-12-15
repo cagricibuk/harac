@@ -692,6 +692,7 @@ export class Combat {
       case 'hit': if (e && m.by !== me) this.hitFx(e, m.dmg, V(m.d[0], 0, m.d[1]), { heavy: m.h, finisher: m.f }, V(...m.at), V(m.d[0], 0, m.d[1]), false); break;
       case 'kill': if (e && !e.dead) this.deathFx(e, V(m.d[0], 0, m.d[1]), !!m.h, m.by === me); break;
       case 'drop': if (!this.loot.some((l) => l.lid === m.lid)) this.drop(m.kind, V(m.x, 0, m.z), m.v, G.world.islands[m.i] || this.arena, m.lid); break;
+      case 'ball': G.naval?.onBall(m); break;
       case 'gone': for (const l of this.loot) if (l.lid === m.lid && !l.gone) { l.gone = true; l.obj.removeFromParent(); } break;
     }
   }

@@ -79,7 +79,7 @@ export class Net {
     [this.sendCtrl, R._c] = R.makeAction('ctrl');
     // sefer ve dövüş
     const acts = {};
-    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
+    for (const n of ['qs', 'q', 'es', 'ev', 'dmg', 'strike', 'parried', 'take', 'fire', 'ps', 'hurt']) { const [send, get] = R.makeAction(n); acts[n] = send; get((d, id) => this.onMsg(n, d, id)); }
     this.acts = acts;
     R._h((d, id) => this.onHello(d, id));
     R._p((d, id) => this.remotes.get(id)?.target(d, this.G));
@@ -112,6 +112,9 @@ export class Net {
       case 'dmg': if (this.isHost) G.combat.remoteDamage(d, id); break;
       case 'parried': if (this.isHost) G.combat.parried(G.combat.byId(d)); break;
       case 'take': if (this.isHost) G.combat.remoteTake(d); break;
+      case 'fire': if (this.isHost) G.naval.remoteFire(d, id); break;
+      case 'ps': if (fromHost) G.naval.applySnapshot(d); break;
+      case 'hurt': if (fromHost && G.combat.dead <= 0) G.combat.hurt(d.dmg, new THREE.Vector3(d.d[0], 0, d.d[1]), false); break;
     }
   }
   // kaptan: yeni gelene güncel durumu ver
@@ -121,6 +124,7 @@ export class Net {
       if (!this.room) return;
       this.acts.qs(G.quest.snapshot(), id);
       this.acts.es(G.combat.snapshot(), id);
+      this.acts.ps(G.naval.snapshot(), id);
       for (const l of G.combat.loot) this.acts.ev({ k: 'drop', lid: l.lid, kind: l.kind, x: l.obj.position.x, z: l.obj.position.z, v: l.value, i: G.world.islands.findIndex((i) => Math.abs(i.heightAt(l.obj.position.x, l.obj.position.z) - l.base) < 0.01) }, id);
     }, 300);
   }
@@ -187,6 +191,8 @@ export class Net {
       if (G.mode === 'sail' && !G.combat.testMode) {
         this.esT = (this.esT || 0) - dt;
         if (this.esT <= 0) { this.esT = 1 / 15; this.acts.es(G.combat.snapshot()); }
+        this.psT = (this.psT || 0) - dt;
+        if (this.psT <= 0) { this.psT = 0.1; this.acts.ps(G.naval.snapshot()); }
         const Q = G.quest;
         this.qsT = (this.qsT || 0) - dt;
         if (this.qsT <= 0 || (Q.dirty && this.qsT < 0.4)) { this.qsT = 0.5; Q.dirty = false; this.acts.qs(Q.snapshot()); }

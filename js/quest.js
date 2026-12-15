@@ -429,9 +429,10 @@ export class Quest {
       this.pend.delete(id);
       let it = this.items.find((i) => i.id === id);
       if (!it) {
-        const kind = id === 'skull' ? 'skull' : id === 'gold' ? 'goldchest' : id === 'chest' ? 'chest' : 'bag';
+        const kind = id === 'skull' ? 'skull' : id === 'gold' ? 'goldchest' : id.includes('chest') ? 'chest' : 'bag';
         it = this.spawnItem(kind, V(x, y, z), false, id);
         if (id === 'chest' && where === 'world') it.rising = 0.9;
+        if (fl) it.float = true;
       }
       it.onPedestal = !!ped;
       const mine = P_held(G, it);
@@ -708,6 +709,13 @@ export class Quest {
       const q = r.worldPos();
       g.fillStyle = '#1d6b8a'; g.beginPath(); g.arc(px(q.x), pz(q.z), 4, 0, Math.PI * 2); g.fill();
       g.font = '14px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText(r.name, px(q.x), pz(q.z) - 8);
+    }
+    for (const p of G.naval?.pirates || []) {
+      if (p.sinkT > 0 || !this.seenAt(p.pos.x, p.pos.z)) continue;
+      const f = p.forward();
+      g.save(); g.translate(px(p.pos.x), pz(p.pos.z)); g.rotate(Math.atan2(f.z, f.x));
+      g.fillStyle = '#8a1c14'; g.beginPath(); g.moveTo(11, 0); g.lineTo(-8, -6); g.lineTo(-8, 6); g.closePath(); g.fill();
+      g.restore();
     }
     g.fillStyle = '#c0261d'; g.beginPath(); g.arc(px(pw.x), pz(pw.z), 4, 0, Math.PI * 2); g.fill();
     // pusula

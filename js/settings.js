@@ -101,6 +101,7 @@ export class Settings {
         <span><kbd>1</kbd> <kbd>2</kbd></span><span>Pala / tabanca</span>
         <span><kbd>V</kbd></span><span>Kamera · dümendeyken geniş kamera</span>
         <span><kbd>M</kbd></span><span>Hazine haritası</span>
+        <span><kbd>E</kbd> topta</span><span>Topa geç · fareyle nişan, sol tık ateş</span>
         <span><kbd>T</kbd></span><span>Mikrofonu sessize al / aç</span>
         <span><kbd>Esc</kbd></span><span>Bu menü</span>
       </div>`;

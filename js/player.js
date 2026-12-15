@@ -250,6 +250,12 @@ export class Player {
     if (this.wading) { this.v.x *= 0.92; this.v.z *= 0.92; }
     if (input.jumpPressed && this.onGround && !this.locked) { this.v.y = 4.6; this.onGround = false; this.wasGround = false; events.push({ type: 'jump' }); }
     this.v.y -= g * dt;
+    if (this.locked === 'cannon' && this.seat) {
+      this.p.lerp(this.seat, 1 - Math.exp(-10 * dt));
+      this.v.set(0, 0, 0);
+      this.onGround = true;
+      return;
+    }
     if (this.locked === 'wheel') {
       this.p.lerp(SHIP.helm, 1 - Math.exp(-10 * dt));
       this.v.set(0, 0, 0);

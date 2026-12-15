@@ -3,8 +3,8 @@
 const CATS = {
   ambient: ['splash'],
   ship: ['step', 'creak', 'knock', 'scoop', 'throwWater', 'sail', 'tick', 'chain', 'crash', 'pickup', 'drop', 'fixDone', 'bell', 'dig', 'heavy'],
-  combat: ['swoosh', 'charge', 'draw', 'hitBone', 'hitFlesh', 'gunshot', 'reloadClick', 'dryClick', 'clang', 'parry', 'hurt', 'enemyDie', 'growl', 'dodge', 'glint', 'taunt', 'slam', 'poof', 'thud', 'rise'],
-  ui: ['sinkJingle', 'coin', 'eat', 'sell', 'mako'],
+  combat: ['cannon', 'woodHit', 'swoosh', 'charge', 'draw', 'hitBone', 'hitFlesh', 'gunshot', 'reloadClick', 'dryClick', 'clang', 'parry', 'hurt', 'enemyDie', 'growl', 'dodge', 'glint', 'taunt', 'slam', 'poof', 'thud', 'rise'],
+  ui: ['horn', 'sinkJingle', 'coin', 'eat', 'sell', 'mako'],
 };
 export class Sfx {
   constructor() {
@@ -147,6 +147,21 @@ export class Sfx {
   heavy() { this.tone({ freq: 95, f1: 70, dur: 0.25, gain: 0.3 }); }
   sell() { for (let i = 0; i < 7; i++) this.tone({ freq: 1200 + Math.random() * 900, dur: 0.12, gain: 0.08, delay: i * 0.06, type: 'triangle' }); }
   mako() { this.tone({ freq: 110, f1: 80, dur: 0.35, type: 'sawtooth', gain: 0.08, attack: 0.04 }); this.tone({ freq: 160, f1: 120, dur: 0.25, type: 'sawtooth', gain: 0.06, delay: 0.25 }); }
+  // deniz savaşı
+  cannon(v = 1) {
+    this.tone({ freq: 70, f1: 32, dur: 0.9, type: 'sine', gain: 0.7 * v });
+    this.burst({ dur: 1.4, type: 'lowpass', f0: 1400, f1: 120, gain: 0.75 * v, buf: 'brown', attack: 0.003 });
+    this.burst({ dur: 0.18, f0: 2500, q: 0.6, gain: 0.35 * v });
+  }
+  woodHit(v = 1) {
+    this.tone({ freq: 130, f1: 55, dur: 0.35, type: 'triangle', gain: 0.45 * v });
+    this.burst({ dur: 0.5, f0: 900, f1: 300, q: 1.2, gain: 0.5 * v });
+    for (let i = 0; i < 4; i++) this.burst({ dur: 0.06, f0: 2200 + Math.random() * 1500, q: 3, gain: 0.15 * v, delay: 0.05 + i * 0.07 });
+  }
+  horn() {
+    this.tone({ freq: 196, dur: 0.9, type: 'sawtooth', gain: 0.12, attack: 0.08 });
+    this.tone({ freq: 147, dur: 1.3, type: 'sawtooth', gain: 0.12, attack: 0.08, delay: 0.75 });
+  }
   rise() { this.burst({ dur: 0.8, type: 'lowpass', f0: 900, f1: 200, gain: 0.25, buf: 'brown', attack: 0.1 }); }
 
   update(dt, s) {
