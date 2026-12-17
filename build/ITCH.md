@@ -54,6 +54,8 @@ Sürüm numarası `index.html` içindeki `id="ver"` satırından okunur. Yeni s�
 
 ## 3. Sayfa metni (kopyala-yapıştır)
 
+Tam İngilizce sayfa metni: `build/ITCH_PAGE_EN.md`. Biçimli kopyalamak için `build/ITCH_PAGE_EN.html` dosyasını tarayıcıda aç, **Copy page text** butonuna bas ve itch'teki **Description** alanına yapıştır. Aşağıdakiler kısa sürümler.
+
 ### Türkçe
 
 > **Kaptan Barbarossa'ya borcun var.** Her gün bir taksit ödemen gerekiyor. Ödeyemezsen ya da gemi batarsa iskeleden yürürsün.
