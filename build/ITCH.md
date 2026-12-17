@@ -18,7 +18,7 @@ Sürüm numarası `index.html` içindeki `id="ver"` satırından okunur. Yeni s�
 |---|---|
 | Title | HARAÇ |
 | Project URL | `cagricibuk.itch.io/harac` |
-| Short description | Borcunu öde. Gemiyi batırma. 1–4 kişilik co-op korsan oyunu. |
+| Short description | Co-op pirate crew in your browser. Pay Barbarossa daily or walk the plank. |
 | Classification | Games |
 | Kind of project | **HTML** |
 | Release status | In development (ya da Prototype) |
@@ -40,8 +40,8 @@ Sürüm numarası `index.html` içindeki `id="ver"` satırından okunur. Yeni s�
 **Metadata:**
 
 - Genre: Action (ikinci olarak Adventure)
-- Tags (en fazla 10): `pirates`, `co-op`, `multiplayer`, `first-person`, `low-poly`, `3d`, `comedy`, `sailing`, `funny`, `browser`
-- AI generation disclosure (formda bu alan varsa): Kodun yapay zekâ yardımıyla yazıldığını belirt.
+- Tags: `pirates`, `co-op`, `first-person`, `low-poly`, `3d`, `sailing`, `comedy`, `loot`, `skeletons`, `proximity-chat` (Metadata'da zaten seçilen multiplayer, dil ve giriş türünü tag olarak tekrarlama)
+- Generative AI disclosure: Yes → Code, Text & Dialog (modeller Quaternius'un, sesler kodla üretiliyor)
 - Inputs: Keyboard, Mouse
 - Multiplayer: Ad-hoc networked multiplayer (sunucusuz, oyuncular arası doğrudan bağlantı); Player count: 1–4
 - Languages: English, Turkish
