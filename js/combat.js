@@ -1210,7 +1210,7 @@ export class Combat {
     const root = document.createElement('div');
     root.id = 'combat';
     root.innerHTML = `
-      <div class="panel"><b>Dövüş testi</b>
+      <div class="panel"><b>Antrenman</b>
         <div class="kv"><kbd>Sol tık</kbd> kombo (3. vuruş bitirici) · <b2>basılı tut</b2>: ağır vuruş, havaya kaldırır</div>
         <div class="kv"><kbd>Shift</kbd>+<kbd>Sol tık</kbd> koşarak saldırı · <kbd>Q</kbd> atıl (dokunulmaz)</div>
         <div class="kv"><kbd>Sağ tık</kbd> blok · parlamayı görünce blok = <b2>parry</b2> · kırmızı parlama bloklanmaz, atıl!</div>

@@ -1,3 +1,4 @@
+import { EMBED, copyText } from './env.js';
 // Ayarlar ve Esc menüsü: ses kanalları, mikrofon, fare, görüş alanı, oda.
 // Ayarlar tarayıcıda saklanır (localStorage).
 const $ = (s, r = document) => r.querySelector(s);
@@ -169,13 +170,13 @@ export class Settings {
       pane.innerHTML = '<p class="phint">Bir odada değilsin. Oda kurmak ya da birine katılmak için ana menüdeki <b>Çok oyunculu</b> bölümünü kullan.</p>';
       return;
     }
-    const url = `${location.origin}${location.pathname}?oda=${N.code}`;
+    const url = EMBED ? N.code : `${location.origin}${location.pathname}?oda=${N.code}`;
     pane.innerHTML = `
-      <div class="proom"><span>Oda kodu</span><b class="pcode">${N.code}</b><button id="pcopy">Davet linkini kopyala</button></div>
+      <div class="proom"><span>Oda kodu</span><b class="pcode">${N.code}</b><button id="pcopy">${EMBED ? 'Kodu kopyala' : 'Davet linkini kopyala'}</button></div>
       <p class="phint">${N.isHost ? 'Kaptan sensin: gemi, sefer ve düşmanlar senin bilgisayarında hesaplanıyor.' : 'Kaptan odayı kuran oyuncu. O ayrılırsa kalanlardan biri devralır.'}</p>
       <div class="ppeers"></div>
       <div class="pbtns"><button id="pleave" class="danger">Odadan ayrıl</button></div>`;
-    $('#pcopy', pane).addEventListener('click', (e) => navigator.clipboard?.writeText(url).then(() => { e.target.textContent = 'Kopyalandı!'; }, () => { e.target.textContent = url; }));
+    $('#pcopy', pane).addEventListener('click', (e) => copyText(url).then(() => { e.target.textContent = 'Kopyalandı!'; }, () => { e.target.textContent = url; }));
     $('#pleave', pane).addEventListener('click', async () => { await N.leave(); this.G.toast('Odadan ayrıldın', 'Artık tek başına oynuyorsun'); this.buildRoom(); });
     const list = $('.ppeers', pane);
     const me = document.createElement('div'); me.className = 'ppeer';

@@ -1,0 +1,16 @@
+{
+  "name": "harac-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "itch": "node itch.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2",
+    "three": "0.170.0",
+    "three-mesh-bvh": "0.8.3",
+    "trystero": "0.22.0",
+    "@fontsource/nunito": "5.1.1",
+    "@fontsource/pirata-one": "5.1.1"
+  }
+}

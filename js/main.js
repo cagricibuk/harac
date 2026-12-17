@@ -15,6 +15,7 @@ import { Combat } from './combat.js';
 import { Quest, seedFrom } from './quest.js';
 import { Net } from './net.js';
 import { Settings } from './settings.js';
+import { EMBED, copyText } from './env.js';
 import { Naval } from './naval.js';
 import { Radar } from './radar.js';
 import { Hold } from './hold.js';
@@ -281,7 +282,7 @@ class Game {
           else P.thirdPerson = !P.thirdPerson;
         } break;
         case 'KeyT': if (down && this.net.mic) { this.net.setMuted(!this.net.muted); this.toast(this.net.muted ? 'Mikrofon kapalı' : 'Mikrofon açık', 'T ile değiştir'); } break;
-        case 'KeyG': if (down && this.mode === 'sail' && !this.net.client) { this.ship.addHole(this.ship.randomDeckPoint()); this.sfx.knock(); } break;
+        case 'KeyG': if (TEST && down && this.mode === 'sail' && !this.net.client) { this.ship.addHole(this.ship.randomDeckPoint()); this.sfx.knock(); } break;
       }
       if (this.mode === 'combat' && down && this.combat) {
         const C = this.combat;
@@ -369,7 +370,7 @@ class Game {
     Object.assign(this.input, { f: 0, b: 0, l: 0, r: 0, run: false, e: false, jump: false, lmb: false, rmb: false });
     $('#menu').style.display = 'grid'; $('#hud').style.display = 'none';
     $('#start').textContent = this.started && this.mode === 'sail' ? 'Devam et' : 'Denize aç';
-    $('#fight').textContent = this.mode === 'combat' ? 'Dövüşe dön' : 'Dövüş testi';
+    $('#fight').textContent = this.mode === 'combat' ? 'Antrenmana dön' : 'Antrenman';
   }
   async start(mode = 'sail') {
     this.sfx.init();
@@ -396,7 +397,7 @@ class Game {
     $('#goals').style.display = sail ? 'block' : 'none';
     if (mode === 'combat') {
       this.combat.enter();
-      this.toast('Dövüş testi', 'N: dalga başlat · Z/X/C/B: tek düşman');
+      this.toast('Antrenman', 'N: dalga başlat · Z/X/C/B: tek düşman');
     } else if (!this.introShown) { this.introShown = true; this.toast('Liman', 'İskeledeki Barbarossa seni bekliyor'); }
   }
 
@@ -1034,10 +1035,11 @@ class Game {
     try { nameEl.value = localStorage.getItem('harac-name') || ''; } catch { /* yok */ }
     const myName = () => { const n = nameEl.value.trim() || CHARS[game.charIdx].name; try { localStorage.setItem('harac-name', n); } catch { /* yok */ } return n; };
     const link = (code) => {
-      const url = `${location.origin}${location.pathname}?oda=${code}`;
+      // itch.io'da oyun bir iframe içinde: link işe yaramaz, kodu paylaş
+      const url = EMBED ? code : `${location.origin}${location.pathname}?oda=${code}`;
       $('#mpLink').innerHTML = '';
-      const b = document.createElement('button'); b.textContent = 'Davet linkini kopyala';
-      b.addEventListener('click', () => navigator.clipboard?.writeText(url).then(() => { b.textContent = 'Kopyalandı!'; }, () => { b.textContent = url; }));
+      const b = document.createElement('button'); b.textContent = EMBED ? 'Kodu kopyala' : 'Davet linkini kopyala';
+      b.addEventListener('click', () => copyText(url).then(() => { b.textContent = 'Kopyalandı!'; }, () => { b.textContent = EMBED ? 'Kodu arkadaşına yaz: ' + code : url; }));
       const c = document.createElement('div'); c.className = 'code'; c.textContent = code;
       $('#mpLink').append(c, b);
     };
@@ -1053,6 +1055,8 @@ class Game {
     const qp = new URLSearchParams(location.search).get('oda');
     if (qp) { $('#mpCode').value = qp.toUpperCase(); st('Davet kodu hazır: Katıl’a bas.'); }
     $('#fight').addEventListener('click', () => game.start('combat'));
+    $('#fsBtn').addEventListener('click', () => { const d = document; if (d.fullscreenElement) d.exitFullscreen?.(); else d.documentElement.requestFullscreen?.().catch(() => {}); });
+    if (matchMedia('(hover: none) and (pointer: coarse)').matches) $('#touchWarn').style.display = 'flex';
     game.ship.place(0, 0);
     if (TEST) { game.playing = true; $('#hud').style.display = 'block'; }
     else { game.showMenu(); game.loop(); }
