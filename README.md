@@ -2,7 +2,7 @@
 
 Kaptan Barbarossa'ya borcun var. Her gün bir taksit öde; ödeyemezsen ya da gemi batarsa iskeleden yürürsün.
 
-Sea of Thieves'in gemi hissiyle Lethal Company tarzı kota döngüsünü birleştiren, tarayıcıda çalışan 1–4 kişilik birinci şahıs co-op korsan oyunu.
+Türkçe ve İngilizce. Sea of Thieves'in gemi hissiyle Lethal Company tarzı kota döngüsünü birleştiren, tarayıcıda çalışan 1–4 kişilik birinci şahıs co-op korsan oyunu.
 
 **Oyna:** https://cagricibuk.github.io/harac/
 

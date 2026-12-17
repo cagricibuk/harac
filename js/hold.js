@@ -2,6 +2,7 @@
 // İçeride: tahta fıçısı, erzak fıçısı (can), harita masası, gülle yığını, fener. Su basınca ambar da dolar.
 import * as THREE from 'three';
 import { SHIP } from './ship.js';
+import { tr } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const HOLD = { floor: -1.3, ceil: 0.8, x0: -4.6, x1: 5.6, z: 2.4, hatch: V(-0.77, 1.02, 0) };
@@ -74,14 +75,14 @@ export class Hold {
     if (P.mode !== 'ship' || P.locked) return list;
     const inHold = this.inside(P.p);
     if (!inHold) {
-      list.push({ id: 'hatch', local: HOLD.hatch.clone().add(V(0, 0.1, 0)), r: 0.8, text: '<b>[E]</b> Ambara in', press: () => this.go(true) });
+      list.push({ id: 'hatch', local: HOLD.hatch.clone().add(V(0, 0.1, 0)), r: 0.8, text: tr("<b>[E]</b> Ambara in"), press: () => this.go(true) });
       return list;
     }
-    list.push({ id: 'ladder', local: V(HOLD.hatch.x + 0.45, HOLD.floor + 1.2, 0), r: 0.7, text: '<b>[E]</b> Güverteye çık', press: () => this.go(false) });
-    if (!P.held) list.push({ id: 'hplank', local: this.plankSpot.clone().add(V(0, 0.9, 0)), r: 0.55, text: '<b>[E]</b> Tahta al', press: () => { P.held = 'plank'; P.activity = { kind: 'grab', t: 0 }; G.sfx.pickup(); } });
-    list.push({ id: 'food', local: this.foodSpot.clone().add(V(0, 0.95, 0)), r: 0.55, text: G.combat.hp < G.combat.maxHp ? '<b>[E]</b> Erzaktan ye (+40 can)' : 'Erzak fıçısı (canın dolu)', press: () => this.eat() });
-    list.push({ id: 'rumbar', local: V(-2.4, HOLD.floor + 0.95, -1.9), r: 0.6, text: '<b>[E]</b> Rom fıçısından bir yudum', press: () => { if (this.rumCool > 0) return; this.rumCool = 4; G.drink(true); } });
-    list.push({ id: 'table', local: this.tableSpot.clone().add(V(0, 0.9, 0)), r: 0.8, text: '<b>[E]</b> Harita masası', press: () => G.quest.toggleMap() });
+    list.push({ id: 'ladder', local: V(HOLD.hatch.x + 0.45, HOLD.floor + 1.2, 0), r: 0.7, text: tr("<b>[E]</b> Güverteye çık"), press: () => this.go(false) });
+    if (!P.held) list.push({ id: 'hplank', local: this.plankSpot.clone().add(V(0, 0.9, 0)), r: 0.55, text: tr("<b>[E]</b> Tahta al"), press: () => { P.held = 'plank'; P.activity = { kind: 'grab', t: 0 }; G.sfx.pickup(); } });
+    list.push({ id: 'food', local: this.foodSpot.clone().add(V(0, 0.95, 0)), r: 0.55, text: G.combat.hp < G.combat.maxHp ? tr("<b>[E]</b> Erzaktan ye (+40 can)") : tr("Erzak fıçısı (canın dolu)"), press: () => this.eat() });
+    list.push({ id: 'rumbar', local: V(-2.4, HOLD.floor + 0.95, -1.9), r: 0.6, text: tr("<b>[E]</b> Rom fıçısından bir yudum"), press: () => { if (this.rumCool > 0) return; this.rumCool = 4; G.drink(true); } });
+    list.push({ id: 'table', local: this.tableSpot.clone().add(V(0, 0.9, 0)), r: 0.8, text: tr("<b>[E]</b> Harita masası"), press: () => G.quest.toggleMap() });
     return list;
   }
   go(down) {

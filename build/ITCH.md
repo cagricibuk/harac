@@ -40,16 +40,16 @@ Sürüm numarası `index.html` içindeki `id="ver"` satırından okunur. Yeni s�
 **Metadata:**
 
 - Genre: Action (ikinci olarak Adventure)
-- Tags (en fazla 10): `pirates`, `co-op`, `multiplayer`, `first-person`, `low-poly`, `3d`, `comedy`, `sailing`, `funny`, `turkish`
+- Tags (en fazla 10): `pirates`, `co-op`, `multiplayer`, `first-person`, `low-poly`, `3d`, `comedy`, `sailing`, `funny`, `browser`
 - AI generation disclosure (formda bu alan varsa): Kodun yapay zekâ yardımıyla yazıldığını belirt.
 - Inputs: Keyboard, Mouse
 - Multiplayer: Ad-hoc networked multiplayer (sunucusuz, oyuncular arası doğrudan bağlantı); Player count: 1–4
-- Languages: Turkish
+- Languages: English, Turkish
 
 **Görseller** (`build/store/`):
 
-- Cover image: `HARAC_kapak_630x500.png` (1260×1000, oran 630:500)
-- Screenshots: `ekran1_yelken.jpg` … `ekran5_menu.jpg`
+- Cover image: İngilizce sayfa için `HARAC_cover_EN_630x500.png`, Türkçe için `HARAC_kapak_630x500.png` (1260×1000, oran 630:500)
+- Screenshots (İngilizce arayüzlü olanlar `en_` ile başlar): `ekran1_yelken.jpg`, `en_ekran2_dovus.jpg`, `en_ekran3_blackjack.jpg`, `ekran4_deniz_savasi.jpg`, `en_ekran5_menu.jpg`
 - Tema: arka plan `#0b2a33`, vurgu `#ffc94d` (oyunun renkleri)
 
 ## 3. Sayfa metni (kopyala-yapıştır)
@@ -69,6 +69,8 @@ Sürüm numarası `index.html` içindeki `id="ver"` satırından okunur. Yeni s�
 > - **Rom:** Sarhoş olunca daha sert vurursun ama dümeni tutamazsın.
 > - **Dükkân:** Gemiye, cana, zırha ve silahlara yükseltme al.
 > - **Yakınlık sesli sohbeti:** Arkadaşının sesi uzaklaştıkça kısılır.
+>
+> **Diller:** Türkçe ve İngilizce. Oyun tarayıcının dilini seçer, ana menüden ya da Ayarlar'dan değiştirebilirsin. Farklı dilde oynayan arkadaşlar aynı odada oynayabilir.
 >
 > **Nasıl oynanır:** Tek başına "Denize aç" de. Arkadaşlarınla oynamak için biri "Oda kur" desin, 4 harfli kodu diğerlerine söylesin, onlar da kodu yazıp "Katıl"a bassın.
 >
@@ -90,13 +92,20 @@ Sürüm numarası `index.html` içindeki `id="ver"` satırından okunur. Yeni s�
 > - Rum: you hit harder, but you can't steer straight
 > - Shop upgrades and proximity voice chat
 >
-> **Note:** The game is in Turkish only for now.
+> **Languages:** English and Turkish. The game picks your browser's language; switch any time from the main menu or Settings. Players in different languages can share the same room.
 >
-> **Multiplayer:** One player clicks "Oda kur" (create room) and shares the 4-letter code. The others type it in and click "Katıl" (join).
+> **Multiplayer:** One player clicks "Create room" and shares the 4-letter code. The others type it in and click "Join".
 >
 > Models by Quaternius (Pirate Kit, CC0) · Built with three.js · P2P networking via Trystero
 
-## 4. Bilinen sınırlar (sayfaya "Known issues" olarak eklenebilir)
+## 4. Dil desteği (geliştirici notu)
+
+- Metinler kaynakta Türkçe yazılır ve `tr("…")` ile sarılır. İngilizce karşılıklar `build/i18n_en.py` içinde.
+- Yeni metin ekledikten sonra şunu çalıştır:
+  `node build/i18n-keys.mjs -v` (eksik çevirileri listeler), ardından `python3 build/i18n_en.py` (`js/lang-en.js` dosyasını üretir).
+- Çevirisi olmayan metin oyunda Türkçe görünür; oyun çökmez.
+
+## 5. Bilinen sınırlar (sayfaya "Known issues" olarak eklenebilir)
 
 - **Bazı ağlarda bağlantı kurulmayabilir.** Çok oyunculu bağlantı sunucusuz ve oyuncular arası doğrudan kuruluyor. Bazı okul, şirket ya da mobil hotspot ağlarında oyuncular birbirine bağlanamayabilir. Çözümü TURN sunucusu eklemek.
 - **İlk girişte izin gerekir.** Mikrofon için tarayıcı izin ister. İzin vermeden de oynanır.

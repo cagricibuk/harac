@@ -6,6 +6,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { waterHeight } from './ocean.js';
 import { SHIP, K } from './ship.js';
 import { rollLoot } from './quest.js';
+import { tr } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -18,7 +19,7 @@ const GRAV = 9.8;
 const CANNON_SCALE = 1.15;
 // gemi-lokal top yerleri: [x, z]; +z / -z yanları
 const SPOTS = [[-1.12, 3.45], [4.3, 3.45], [-1.12, -3.45], [4.3, -3.45]];
-const PIRATE_NAMES = ['Kara Yüzgeç', 'Paslı Çapa', 'Tuzlu Diş', 'Gece Martısı', 'Kanlı Midye', 'Yarım Ay'];
+const PIRATE_NAMES = [tr("Kara Yüzgeç"), tr("Paslı Çapa"), tr("Tuzlu Diş"), tr("Gece Martısı"), tr("Kanlı Midye"), tr("Yarım Ay")];
 
 // gövde içinde mi? (gemi-lokal nokta)
 function inHull(l) {
@@ -175,7 +176,7 @@ export class Naval {
       if (d > 22) continue;
       list.push({
         id: 'hook' + it.id, world: it.obj.position.clone().add(V(0, 0.4, 0)), r: 2.2, reach: 26, holdable: true,
-        text: `<b>[E basılı]</b> Kancayla çek: ${it.def.name} <b>(${it.def.value})</b>`,
+        text: tr("<b>[E basılı]</b> Kancayla çek: {0} <b>({1})</b>", it.def.name, it.def.value),
         hold: (dt, h) => {
           h.p = (h.p || 0) + dt / 1.4;
           this.hook = { it, t: 0.15 };
@@ -193,7 +194,7 @@ export class Naval {
       });
     }
     for (const c of this.cannons) {
-      list.push({ id: 'cannon' + c.i, local: c.holder.position.clone().add(V(0, 0.4, 0)), r: 0.9, reach: 2.6, text: '<b>[E]</b> Topa geç', press: () => this.mount(c) });
+      list.push({ id: 'cannon' + c.i, local: c.holder.position.clone().add(V(0, 0.4, 0)), r: 0.9, reach: 2.6, text: tr("<b>[E]</b> Topa geç"), press: () => this.mount(c) });
     }
     return list;
   }
@@ -418,7 +419,7 @@ export class Naval {
     for (const p of alive) {
       const d = Math.hypot(p.pos.x - S.pos.x, p.pos.z - S.pos.z);
       p.lostT = d > 380 ? (p.lostT || 0) + dt : 0;
-      if (p.lostT > (p.alerted ? 25 : 60) || d > 700) { p.gone = true; if (p.alerted) G.toast('Korsanlar izini kaybetti', 'Ufuk bir süre sakin'); this.endEncounter(); }
+      if (p.lostT > (p.alerted ? 25 : 60) || d > 700) { p.gone = true; if (p.alerted) G.toast(tr("Korsanlar izini kaybetti"), tr("Ufuk bir süre sakin")); this.endEncounter(); }
     }
     this.pirates = this.pirates.filter((p) => { if (p.sinkT > 11 || p.gone) { p.dispose(); return false; } return true; });
   }
@@ -451,7 +452,7 @@ export class Naval {
       want = bearing + Math.sin(t * 0.05 + p.id) * 0.5; spd = 5.5;
       if (nearPort && d < 300) want = bearing + Math.PI; // limanda saldırmaz
     } else {
-      if (!p.alerted) { p.alerted = true; G.toast('Korsan!', `${p.name} borda ateşine hazırlanıyor`); G.sfx.horn?.(); }
+      if (!p.alerted) { p.alerted = true; G.toast(tr("Korsan!"), tr("{0} borda ateşine hazırlanıyor", p.name)); G.sfx.horn?.(); }
       // borda: hedefi yanına alacak şekilde dön, mesafeyi 45–80 m'de tut
       const a1 = bearing + Math.PI / 2, a2 = bearing - Math.PI / 2;
       want = Math.abs(wrap(a1 - p.yaw)) < Math.abs(wrap(a2 - p.yaw)) ? a1 : a2;
@@ -522,7 +523,7 @@ export class Naval {
   sinkPirate(p) {
     const G = this.G, Q = G.quest;
     p.sinkT = 0.001;
-    G.toast(`${p.name} batıyor!`, 'Ganimeti denizden topla');
+    G.toast(tr("{0} batıyor!", p.name), tr("Ganimeti denizden topla"));
     G.sfx.sinkJingle?.();
     // yüzen ganimet
     const n = 2 + (Math.random() < 0.5 ? 1 : 0);
@@ -564,7 +565,7 @@ export class Naval {
       if (!p) { p = new Pirate(this, id, V(x, 0, z), yaw); this.pirates.push(p); }
       if (Math.hypot(p.pos.x - x, p.pos.z - z) > 30) p.pos.set(x, 0, z);
       p.np = V(x, 0, z); p.nyaw = yaw; p.hp = hp; p.speed = spd; p.yawRate = yr;
-      if (sinkT > 0 && p.sinkT <= 0) { this.G.toast(`${p.name} batıyor!`, 'Ganimeti denizden topla'); this.G.sfx.sinkJingle?.(); }
+      if (sinkT > 0 && p.sinkT <= 0) { this.G.toast(tr("{0} batıyor!", p.name), tr("Ganimeti denizden topla")); this.G.sfx.sinkJingle?.(); }
       if (sinkT > 0 && !p.alerted) p.alerted = true;
       if (hp < 100 && !p.alerted) p.alerted = true;
       p.sinkT = sinkT;
@@ -614,7 +615,7 @@ export class Naval {
   }
   prompt() {
     const m = this.mounted; if (!m) return null;
-    return m.reload > 0 ? `<b>Doluyor…</b> ${m.reload.toFixed(1)} sn · <b>[E]</b> bırak` : '<b>Sol tık</b> ateş · <b>fare</b> nişan · <b>[E]</b> bırak';
+    return m.reload > 0 ? tr("<b>Doluyor…</b> {0} sn · <b>[E]</b> bırak", m.reload.toFixed(1)) : tr("<b>Sol tık</b> ateş · <b>fare</b> nişan · <b>[E]</b> bırak");
   }
   clear() {
     for (const p of this.pirates) p.dispose();

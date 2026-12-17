@@ -11,7 +11,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const OUT = path.join(HERE, 'dist', 'harac');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const ver = (html.match(/id="ver">v([\d.]+)/) || [, 'dev'])[1];
+const ver = (html.match(/id="ver"[^>]*>v([\d.]+)/) || [, 'dev'])[1];
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });

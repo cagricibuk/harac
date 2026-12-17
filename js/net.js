@@ -6,6 +6,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { SHIP } from './ship.js';
 import { CHARS } from './chars.js';
 import { BodyProps, TOOL_CODES, HELD_CODES } from './bodyprops.js';
+import { tr } from './i18n.js';
 
 const APP_ID = 'harac.cagricibuk.github.io';
 const TRYSTERO = 'https://cdn.jsdelivr.net/npm/trystero@0.22.0/+esm';
@@ -65,15 +66,15 @@ export class Net {
   async join(code, name, asHost = false) {
     if (this.room) await this.leave();
     code = code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-    if (code.length !== 4) throw new Error('Kod 4 harf olmalı');
-    this.code = code; this.isHost = asHost; this.name = name || 'Korsan';
+    if (code.length !== 4) throw new Error(tr("Kod 4 harf olmalı"));
+    this.code = code; this.isHost = asHost; this.name = name || tr("Korsan");
     this.G.ship.authority = asHost;
     this.G.rebuildQuest(code);
     if (LOCAL) this.room = new LocalRoom(code);
     else {
       const T = await import(TRYSTERO);
       this.selfId = T.selfId;
-      this.room = T.joinRoom({ appId: APP_ID, rtcConfig: { iceServers: ICE } }, 'oda-' + code, (e) => this.onStatus?.(`Bağlantı hatası: ${e.error}`));
+      this.room = T.joinRoom({ appId: APP_ID, rtcConfig: { iceServers: ICE } }, 'oda-' + code, (e) => this.onStatus?.(tr("Bağlantı hatası: {0}", e.error)));
     }
     const R = this.room;
     [this.sendHello, R._h] = R.makeAction('hello');
@@ -95,7 +96,7 @@ export class Net {
     });
     R.onPeerLeave((id) => this.dropPeer(id));
     R.onPeerStream((stream, id) => this.attachVoice(id, stream));
-    this.onStatus?.(asHost ? `Oda ${code} kuruldu. Arkadaşlarını bekliyorsun.` : `Oda ${code} aranıyor…`);
+    this.onStatus?.(asHost ? tr("Oda {0} kuruldu. Arkadaşlarını bekliyorsun.", code) : tr("Oda {0} aranıyor…", code));
     return code;
   }
   // ---- genel mesajlar ----
@@ -153,12 +154,12 @@ export class Net {
       const slot = this.remotes.size + 1;
       r = new Remote(this.G, id, d.name, d.ch, slot);
       this.remotes.set(id, r);
-      this.G.toast(`${d.name} katıldı`, `${this.remotes.size + 1} oyuncu`);
+      this.G.toast(tr("{0} katıldı", d.name), tr("{0} oyuncu", this.remotes.size + 1));
       this.G.sfx.bell?.();
       // tanışma karşılıklı olsun
       this.sendHello(this.helloMsg(), id);
     } else r.setInfo(d.name, d.ch);
-    if (d.host && !this.isHost) { this.hostId = id; this._wasClient = true; this.onStatus?.(`Oda ${this.code}: kaptan ${d.name}. Bağlandın!`); }
+    if (d.host && !this.isHost) { this.hostId = id; this._wasClient = true; this.onStatus?.(tr("Oda {0}: kaptan {1}. Bağlandın!", this.code, d.name)); }
     this.onPeers?.();
   }
   dropPeer(id, quiet = false) {
@@ -172,8 +173,8 @@ export class Net {
     r.dispose();
     this.remotes.delete(id);
     this.detachVoice(id);
-    this.G.toast(`${r.name} ayrıldı`, '');
-    if (!quiet && this.isHost && !this.hostId && this._wasClient) this.G.toast('Kaptan ayrıldı', 'Gemi ve sefer artık senin kontrolünde');
+    this.G.toast(tr("{0} ayrıldı", r.name), '');
+    if (!quiet && this.isHost && !this.hostId && this._wasClient) this.G.toast(tr("Kaptan ayrıldı"), tr("Gemi ve sefer artık senin kontrolünde"));
     if (this.isHost) {
       // kaptanın bıraktığı kuklalar artık gerçek düşman
       for (const e of this.G.combat.enemies) if (!e.dead) { e.state = 'move'; e.np = null; e.na = null; }
@@ -266,7 +267,7 @@ export class Net {
   // ---- ses ----
   async enableMic() {
     if (this.mic) { this.setMuted(!this.muted); return; }
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Bu tarayıcı mikrofona izin vermiyor');
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error(tr("Bu tarayıcı mikrofona izin vermiyor"));
     this.rawMic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     this.mic = this.rawMic;
     this.G.sfx.init();

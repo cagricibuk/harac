@@ -1,5 +1,6 @@
 // Üstte pusula şeridi (radar): yön harfleri + Mako, gemi, tayfa, korsan, ganimet ve hedef işaretleri.
 import * as THREE from 'three';
+import { tr } from './i18n.js';
 
 const SPAN = 200; // şeritte görünen açı (derece)
 const wrap = (d) => ((d + 540) % 360) - 180;
@@ -15,7 +16,7 @@ export class Radar {
     this.tickEls = [];
     for (let d = 0; d < 360; d += 15) {
       const s = document.createElement('span');
-      const L = { 0: 'K', 45: 'KD', 90: 'D', 135: 'GD', 180: 'G', 225: 'GB', 270: 'B', 315: 'KB' }[d];
+      const L = { 0: tr("K"), 45: tr("KD"), 90: tr("D"), 135: tr("GD"), 180: tr("G"), 225: tr("GB"), 270: tr("B"), 315: tr("KB") }[d];
       s.className = L ? (L.length === 1 ? 'big' : 'mid') : 'tick';
       s.textContent = L || '';
       this.ticks.append(s); this.tickEls.push([d, s]);
@@ -61,7 +62,7 @@ export class Radar {
   collect(me) {
     const G = this.G, Q = G.quest, S = G.ship, P = G.player, list = [];
     list.push({ p: Q.mako.position, icon: '⚓', cls: 'mako', name: 'Barbarossa' });
-    if (P.mode !== 'ship') list.push({ p: S.root.position, icon: '⛵', cls: 'ship', name: 'Gemi' });
+    if (P.mode !== 'ship') list.push({ p: S.root.position, icon: '⛵', cls: 'ship', name: tr("Gemi") });
     if (G.net?.active) for (const r of G.net.remotes.values()) if (r.has) { const w = r.worldPos(); if (w.distanceTo(me) > 6) list.push({ p: w, icon: '●', cls: 'crew', name: r.name }); }
     for (const p of G.naval.pirates) {
       if (p.sinkT > 0) continue;

@@ -1,11 +1,12 @@
 // Oynanabilir karakterler: Henry ve Anne + renk varyantları (Barbarossa artık patron)
 import * as THREE from 'three';
+import { tr } from './i18n.js';
 
 export const CHARS = [
-  { id: 'Characters_Henry', name: 'Henry', note: 'Bandanalı tayfa' },
-  { id: 'Characters_Anne', name: 'Anne', note: 'Sarışın korsan' },
-  { id: 'Characters_Henry', name: 'Mavi Henry', note: 'Lacivert tayfa', tint: '#8fb7ff' },
-  { id: 'Characters_Anne', name: 'Kızıl Anne', note: 'Mercan korsan', tint: '#ffb38f' },
+  { id: 'Characters_Henry', name: tr("Henry"), note: tr("Bandanalı tayfa") },
+  { id: 'Characters_Anne', name: tr("Anne"), note: tr("Sarışın korsan") },
+  { id: 'Characters_Henry', name: tr("Mavi Henry"), note: tr("Lacivert tayfa"), tint: '#8fb7ff' },
+  { id: 'Characters_Anne', name: tr("Kızıl Anne"), note: tr("Mercan korsan"), tint: '#ffb38f' },
 ];
 // gövde malzemelerini (paylaşılan) kopyalayıp renklendir
 export function tintBody(root, tint) {

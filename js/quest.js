@@ -7,6 +7,7 @@ import { SHIP } from './ship.js';
 import { Missions } from './missions.js';
 import { Casino } from './casino.js';
 import { WEAPONS, RARITY } from './combat.js';
+import { tr } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // tohumlu rastgele: aynı odadaki herkes aynı haritayı kurar
@@ -18,16 +19,16 @@ const $ = (s) => document.querySelector(s);
 
 // vm: kamera uzayında taşıma pozu (p: konum, s: ölçek, w: eller arası, hy: el yüksekliği)
 export const ITEMS = {
-  chest: { model: 'Prop_Chest_Closed', name: 'Sandık', value: 120, slow: 0.62, scale: 0.6, lift: 0.012, vm: { s: 0.27, p: [0, -0.5, -0.62], w: 0.2, hy: 0.06 } },
-  goldchest: { model: 'Prop_Chest_Gold', name: 'Altın sandık', value: 200, slow: 0.5, scale: 0.5, lift: 0.01, vm: { s: 0.2, p: [0, -0.52, -0.64], w: 0.19, hy: 0.06 } },
-  skull: { model: 'Prop_Skull', name: 'Lanetli kafatası', value: 150, slow: 0.95, scale: 0.75, lift: 0.19, cursed: true, vm: { s: 0.42, p: [0.1, -0.3, -0.46], oneHand: true, ry: Math.PI } },
-  wood: { model: 'UI_Wood', name: 'Odun demeti', value: 0, slow: 0.72, scale: 1.25, lift: 0.05, vm: { s: 0.5, p: [0, -0.45, -0.55], w: 0.22, hy: 0.05 } },
-  captain: { model: 'Prop_Chest_Gold', name: 'Kaptanın sandığı', value: 400, slow: 0.45, scale: 0.75, lift: 0.01, vm: { s: 0.24, p: [0, -0.52, -0.66], w: 0.22, hy: 0.07 } },
-  bag: { model: 'Prop_GoldBag', name: 'Altın kesesi', value: 40, slow: 0.92, scale: 0.6, lift: 0.02, vm: { s: 0.32, p: [0.12, -0.42, -0.46], oneHand: true } },
+  chest: { model: 'Prop_Chest_Closed', name: tr("Sandık"), value: 120, slow: 0.62, scale: 0.6, lift: 0.012, vm: { s: 0.27, p: [0, -0.5, -0.62], w: 0.2, hy: 0.06 } },
+  goldchest: { model: 'Prop_Chest_Gold', name: tr("Altın sandık"), value: 200, slow: 0.5, scale: 0.5, lift: 0.01, vm: { s: 0.2, p: [0, -0.52, -0.64], w: 0.19, hy: 0.06 } },
+  skull: { model: 'Prop_Skull', name: tr("Lanetli kafatası"), value: 150, slow: 0.95, scale: 0.75, lift: 0.19, cursed: true, vm: { s: 0.42, p: [0.1, -0.3, -0.46], oneHand: true, ry: Math.PI } },
+  wood: { model: 'UI_Wood', name: tr("Odun demeti"), value: 0, slow: 0.72, scale: 1.25, lift: 0.05, vm: { s: 0.5, p: [0, -0.45, -0.55], w: 0.22, hy: 0.05 } },
+  captain: { model: 'Prop_Chest_Gold', name: tr("Kaptanın sandığı"), value: 400, slow: 0.45, scale: 0.75, lift: 0.01, vm: { s: 0.24, p: [0, -0.52, -0.66], w: 0.22, hy: 0.07 } },
+  bag: { model: 'Prop_GoldBag', name: tr("Altın kesesi"), value: 40, slow: 0.92, scale: 0.6, lift: 0.02, vm: { s: 0.32, p: [0.12, -0.42, -0.46], oneHand: true } },
 };
 
 // nadirlikli hazineler: mücevher (taşınır, teslim edilir) ve silah/bomba (anında envantere)
-const GEMS = [['UI_Gem_Green', 'Zümrüt', 60], ['UI_Gem_Blue', 'Safir', 130], ['UI_Gem_Pink', 'Ametist', 250]];
+const GEMS = [['UI_Gem_Green', tr("Zümrüt"), 60], ['UI_Gem_Blue', tr("Safir"), 130], ['UI_Gem_Pink', tr("Ametist"), 250]];
 GEMS.forEach(([model, name, value], r) => { ITEMS['gem' + r] = { model, name, value, slow: 0.97, scale: 0.55, lift: 0.35, rar: r, vm: { s: 0.4, p: [0.12, -0.34, -0.45], oneHand: true } }; });
 for (const w of ['axe', 'rifle', 'shotgun', 'bomb']) for (let r = 0; r < 3; r++) {
   ITEMS[`${w}${r}`] = { model: WEAPONS[w].model, name: `${RARITY[r].name} ${WEAPONS[w].name}`, value: 0, slow: 1, scale: w === 'rifle' ? 0.6 : w === 'bomb' ? 0.8 : 0.9, lift: 0.25, rar: r, gear: w, vm: { s: 0.3, p: [0.1, -0.4, -0.5], oneHand: true } };
@@ -44,17 +45,17 @@ export function rollLoot(rand, tier) {
 
 const LINES = {
   intro: [
-    'Vay vay… borçlu tayfam sonunda uyanmış. Ben Barbarossa, alacaklınız!',
-    'Borcunuzu günlük taksitlerle ödeyeceksiniz. Bugünkü taksit 800 altın. Ödeyemezseniz iskeleden yürürsünüz.',
-    'Al şu haritayı (M). Dört adada iş var, hangisinden başlayacağınız size kalmış.',
-    'Palmiye kolaydır: X’i kazın. Kafatası Adası’nda totemler, Fırtına Burnu’nda sönmüş bir işaret ateşi var.',
-    'Uçurum Adası’nın mağarasında Kemik Kaptan’ın hazinesi yatar. Yazıtları okumadan kapıyı açamazsınız. Hah!',
+    tr("Vay vay… borçlu tayfam sonunda uyanmış. Ben Barbarossa, alacaklınız!"),
+    tr("Borcunuzu günlük taksitlerle ödeyeceksiniz. Bugünkü taksit 800 altın. Ödeyemezseniz iskeleden yürürsünüz."),
+    tr("Al şu haritayı (M). Dört adada iş var, hangisinden başlayacağınız size kalmış."),
+    tr("Palmiye kolaydır: X’i kazın. Kafatası Adası’nda totemler, Fırtına Burnu’nda sönmüş bir işaret ateşi var."),
+    tr("Uçurum Adası’nın mağarasında Kemik Kaptan’ın hazinesi yatar. Yazıtları okumadan kapıyı açamazsınız. Hah!"),
   ],
-  idle: ['Altın kokusu alamıyorum. Hadi!', 'Güneş seni beklemiyor.', 'Teslim etmek istiyorsan elinde bir şey olsun.'],
-  thanks: ['Hmm… fena değil.', 'Bu bir başlangıç.', 'Şimdi konuşuyoruz!', 'Kokusu bile güzel.'],
-  win: ['Taksit tamam. Fazlası kasanıza; limandaki dükkânda harcayın.'],
-  lose: ['Güneş battı, kesem boş. İskeleye buyurun!'],
-  sunk: ['Gemiyi batırdınız mı?! Borcunuz da sizinle dibe!'],
+  idle: [tr("Altın kokusu alamıyorum. Hadi!"), tr("Güneş seni beklemiyor."), tr("Teslim etmek istiyorsan elinde bir şey olsun.")],
+  thanks: [tr("Hmm… fena değil."), tr("Bu bir başlangıç."), tr("Şimdi konuşuyoruz!"), tr("Kokusu bile güzel.")],
+  win: [tr("Taksit tamam. Fazlası kasanıza; limandaki dükkânda harcayın.")],
+  lose: [tr("Güneş battı, kesem boş. İskeleye buyurun!")],
+  sunk: [tr("Gemiyi batırdınız mı?! Borcunuz da sizinle dibe!")],
 };
 
 function makeBeam(color = '#ffd76a', h = 26) {
@@ -65,9 +66,9 @@ function makeBeam(color = '#ffd76a', h = 26) {
 }
 function gearInfo(d) {
   const W = WEAPONS[d.gear], m = RARITY[d.rar].mul;
-  if (W.cls === 'melee') return `hasar ×${(W.dmg * m).toFixed(2)}`;
-  if (W.cls === 'gun') return `${Math.round(W.dmg * m)}${W.pellets > 1 ? '×' + W.pellets : ''} hasar`;
-  return `${[2, 3, 5][d.rar]} adet · ${Math.round(W.dmg * m)} hasar`;
+  if (W.cls === 'melee') return tr("hasar ×{0}", (W.dmg * m).toFixed(2));
+  if (W.cls === 'gun') return tr("{0}{1} hasar", Math.round(W.dmg * m), W.pellets > 1 ? '×' + W.pellets : '');
+  return tr("{0} adet · {1} hasar", [2, 3, 5][d.rar], Math.round(W.dmg * m));
 }
 const P_held = (G, it) => G.player.held === 'loot' && G.player.heldItem === it;
 
@@ -116,7 +117,7 @@ export class Quest {
       const sign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.06), new THREE.MeshStandardMaterial({ color: '#d8c49a' })); sign.position.set(0, 2.3, 0); g.add(sign);
       for (const x of [-1.2, 1.2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.4, 0.1), wood); p.position.set(x, 1.2, 0); g.add(p); }
       const c = document.createElement('canvas'); c.width = 256; c.height = 72; const cx = c.getContext('2d');
-      cx.fillStyle = '#4a2f12'; cx.font = '44px "Pirata One", serif'; cx.textAlign = 'center'; cx.fillText('DÜKKÂN', 128, 52);
+      cx.fillStyle = '#4a2f12'; cx.font = '44px "Pirata One", serif'; cx.textAlign = 'center'; cx.fillText(tr("DÜKKÂN"), 128, 52);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const lab = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.46), new THREE.MeshBasicMaterial({ map: t, transparent: true })); lab.position.set(0, 2.3, 0.04); g.add(lab);
       const bomb = A.clone('Prop_Bomb'); bomb.scale.setScalar(0.5); bomb.position.set(-0.6, 1.11, 0); g.add(bomb);
@@ -269,7 +270,7 @@ export class Quest {
     const G = this.G, P = G.player;
     if (P.held || it.where === 'held') return;
     this.holdLocal(it);
-    if (it.def.cursed) G.toast('Lanetli kafatası!', 'Kafasız sahibi seni kovalayacak. Gemiye koş!');
+    if (it.def.cursed) G.toast(tr("Lanetli kafatası!"), tr("Kafasız sahibi seni kovalayacak. Gemiye koş!"));
     if (this.auth()) this.applyPick(it, this.me());
     else { it.onPedestal = false; it.holder = this.me(); this.setWhere(it, 'held', it.pos); this.pend.set(it.id, this.clock); G.net.send('q', { a: 'pick', id: it.id }); }
   }
@@ -287,7 +288,7 @@ export class Quest {
     if (it.kind === 'goldchest' && !this.goldTriggered) {
       this.goldTriggered = true;
       for (let i = 0; i < 2; i++) G.combat.spawn('skeleton', { isl: this.skullIsl, at: it.pos, dmin: 5, dmax: 9 });
-      G.toast('Bekçiler uyandı!', 'Sandığı bırak (Q) ve savaş, ya da kaç');
+      G.toast(tr("Bekçiler uyandı!"), tr("Sandığı bırak (Q) ve savaş, ya da kaç"));
     }
     this.dirty = true;
     return true;
@@ -376,7 +377,7 @@ export class Quest {
       h.hp = 0; this.G.combat.kill(h, V(0, 0, 1), { kb: 0 });
     }
     this.hunters = [];
-    this.G.toast('Lanet dindi', 'Kafatası gemide. Kafasız avcı toza dönüştü.');
+    this.G.toast(tr("Lanet dindi"), tr("Kafatası gemide. Kafasız avcı toza dönüştü."));
     this.dirty = true;
   }
 
@@ -386,15 +387,15 @@ export class Quest {
     // Mako
     list.push({
       id: 'mako', world: this.mako.position.clone().add(V(0, 1.6, 0)), r: 1.2, reach: 3.8,
-      text: this.phase === 'intro' ? '<b>[E]</b> Barbarossa ile konuş'
-        : P.held === 'loot' ? `<b>[E]</b> Teslim et: ${P.heldItem.def.name} <b>+${P.heldItem.def.value}</b>`
-          : G.combat.gold > 0 ? `<b>[E]</b> Kesendeki <b>${G.combat.gold}</b> altını ver` : '<b>[E]</b> Barbarossa',
+      text: this.phase === 'intro' ? tr("<b>[E]</b> Barbarossa ile konuş")
+        : P.held === 'loot' ? tr("<b>[E]</b> Teslim et: {0} <b>+{1}</b>", P.heldItem.def.name, P.heldItem.def.value)
+          : G.combat.gold > 0 ? tr("<b>[E]</b> Kesendeki <b>{0}</b> altını ver", G.combat.gold) : tr("<b>[E]</b> Barbarossa"),
       press: () => this.talk(),
     });
     if (this.phase === 'hunt' && this.delivered >= this.quota && !P.held && G.combat.gold <= 0) {
       list.push({
         id: 'endday', world: this.mako.position.clone().add(V(0, 0.9, 0)), r: 1.4, reach: 3.8, holdable: true,
-        text: `<b>[E basılı]</b> Günü bitir → ${this.day + 1}. gün (taksit ${quotaFor(this.day + 1)})`,
+        text: tr("<b>[E basılı]</b> Günü bitir → {0}. gün (taksit {1})", this.day + 1, quotaFor(this.day + 1)),
         hold: (dt, h) => { h.p = (h.p || 0) + dt / 1.5; if (h.p >= 1 && !h.done) { h.done = true; if (this.auth()) this.nextDay(); else G.net.send('q', { a: 'endday' }); } return h.p; },
       });
     }
@@ -402,7 +403,7 @@ export class Quest {
     if (!this.dug && !this.digSent && P.mode === 'world' && !P.held) {
       list.push({
         id: 'dig', world: this.dig.clone().add(V(0, 0.2, 0)), r: 1.0, reach: 3.2,
-        text: this.hasMap ? '<b>[E basılı]</b> Kaz' : '<b>[E basılı]</b> Kaz (burada bir şey var gibi)', holdable: true,
+        text: this.hasMap ? tr("<b>[E basılı]</b> Kaz") : tr("<b>[E basılı]</b> Kaz (burada bir şey var gibi)"), holdable: true,
         hold: (dt, h) => {
           h.p = (h.p || 0) + dt / 2.6; P.activity.kind = 'dig';
           h.snd = (h.snd || 0) - dt;
@@ -423,19 +424,19 @@ export class Quest {
     if (!P.held) {
       for (const it of this.items) {
         if (it.where === 'held' || it.rising > 0.3) continue;
-        if (it.id === 'sharkchest' && (this.missions?.st.shk || 0) < 3) { list.push({ id: 'sealedS', world: it.obj.position.clone().add(V(0, 0.4, 0)), r: 1, reach: 3.2, text: 'Sandık mühürlü: Köpekbalığı Reisi’ni yen' }); continue; }
-        if (it === this.skull && it.onPedestal && !this.missions?.st.td) { list.push({ id: 'sealed', world: it.obj.position.clone().add(V(0, 0.3, 0)), r: 1, reach: 3.2, text: 'Kafatası mühürlü: totemleri tabletteki sırayla uyandır' }); continue; }
+        if (it.id === 'sharkchest' && (this.missions?.st.shk || 0) < 3) { list.push({ id: 'sealedS', world: it.obj.position.clone().add(V(0, 0.4, 0)), r: 1, reach: 3.2, text: tr("Sandık mühürlü: Köpekbalığı Reisi’ni yen") }); continue; }
+        if (it === this.skull && it.onPedestal && !this.missions?.st.td) { list.push({ id: 'sealed', world: it.obj.position.clone().add(V(0, 0.3, 0)), r: 1, reach: 3.2, text: tr("Kafatası mühürlü: totemleri tabletteki sırayla uyandır") }); continue; }
         const col = it.def.rar !== undefined ? RARITY[it.def.rar].color : null;
         const nm = col ? `<span style="color:${col}">${it.def.name}</span>` : it.def.name;
         const e = it.def.gear
-          ? { id: it, r: 0.8, reach: 3.0, text: `<b>[E]</b> Al: ${nm} <small>(${gearInfo(it.def)})</small>`, press: () => this.takeGear(it) }
-          : { id: it, r: 0.7, reach: 3.0, text: `<b>[E]</b> ${nm} al <b>(${it.def.value})</b>`, press: () => this.pickUp(it) };
+          ? { id: it, r: 0.8, reach: 3.0, text: tr("<b>[E]</b> Al: {0} <small>({1})</small>", nm, gearInfo(it.def)), press: () => this.takeGear(it) }
+          : { id: it, r: 0.7, reach: 3.0, text: tr("<b>[E]</b> {0} al <b>({1})</b>", nm, it.def.value), press: () => this.pickUp(it) };
         if (it.where === 'ship') e.local = it.pos.clone().add(V(0, 0.35, 0));
         else e.world = it.obj.position.clone().add(V(0, 0.3, 0));
         list.push(e);
       }
     }
-    if (this.shopPos && P.mode === 'world') list.push({ id: 'shop', world: this.shopPos.clone().add(V(0, 1.3, 0)), r: 1.4, reach: 3.6, text: `<b>[E]</b> Dükkân <small>(kasa: ${this.wallet})</small>`, press: () => G.shop.open() });
+    if (this.shopPos && P.mode === 'world') list.push({ id: 'shop', world: this.shopPos.clone().add(V(0, 1.3, 0)), r: 1.4, reach: 3.6, text: tr("<b>[E]</b> Dükkân <small>(kasa: {0})</small>", this.wallet), press: () => G.shop.open() });
     list.push(...this.missions.interactables());
     list.push(...this.casino.interactables());
     return list;
@@ -459,7 +460,7 @@ export class Quest {
     G.combat.vfx.puff(p.clone().add(V(0, 0.3, 0)), { n: 14, color: '#e6d09a', size: 0.45, spread: 2, rise: 0.6 });
     G.combat.vfx.burstChunks(p.clone().add(V(0, 0.3, 0)), { n: 30, color: '#d9bf86', size: 0.08, speed: 4, up: 4 });
     G.sfx.rise?.();
-    G.toast('Sandık bulundu!', 'Ama kum kıpırdıyor…');
+    G.toast(tr("Sandık bulundu!"), tr("Ama kum kıpırdıyor…"));
   }
 
   talk() {
@@ -473,7 +474,7 @@ export class Quest {
     }
     if (this.phase !== 'hunt') return;
     let gain = 0, it = null;
-    if (P.held === 'loot' && P.heldItem.kind === 'wood') { this.say(['Odunla ne yapayım ben? Fırtına Burnu’ndaki ateşe götür onu!']); return; }
+    if (P.held === 'loot' && P.heldItem.kind === 'wood') { this.say([tr("Odunla ne yapayım ben? Fırtına Burnu’ndaki ateşe götür onu!")]); return; }
     if (P.held === 'loot') { it = P.heldItem; gain += it.def.value; this.releaseLocal(); }
     const gold = G.combat.gold;
     if (gold > 0) { gain += gold; G.combat.gold = 0; }
@@ -488,7 +489,7 @@ export class Quest {
         this.delivered += gain;
         G.net.send('q', { a: 'deliver', id: it?.id ?? null, gold });
       }
-      this.say([`${LINES.thanks[Math.floor(Math.random() * LINES.thanks.length)]} (+${gain} altın · ${Math.min(this.delivered, this.quota)}/${this.quota})`]);
+      this.say([tr("{0} (+{1} altın · {2}/{3})", LINES.thanks[Math.floor(Math.random() * LINES.thanks.length)], gain, Math.min(this.delivered, this.quota), this.quota)]);
     } else this.say([LINES.idle[Math.floor(Math.random() * LINES.idle.length)]]);
   }
   removeItem(it) {
@@ -506,10 +507,10 @@ export class Quest {
     const gain = (it ? it.def.value : 0) + (gold || 0);
     this.delivered += gain; this.wallet += gain; this.total += gain;
     this.dirty = true;
-    if (this.delivered >= this.quota && this.delivered - gain < this.quota) { this.G.toast('Taksit tamam!', 'Barbarossa’ya gidip günü bitirebilirsin'); this.G.sfx.fixDone?.(); }
+    if (this.delivered >= this.quota && this.delivered - gain < this.quota) { this.G.toast(tr("Taksit tamam!"), tr("Barbarossa’ya gidip günü bitirebilirsin")); this.G.sfx.fixDone?.(); }
     if (by) {
       const r = this.G.net.remotes.get(by);
-      this.G.toast(`${r ? r.name : 'Tayfa'} teslim etti`, `+${gain} altın · ${Math.min(this.delivered, this.quota)}/${this.quota}`);
+      this.G.toast(tr("{0} teslim etti", r ? r.name : tr("Tayfa")), tr("+{0} altın · {1}/{2}", gain, Math.min(this.delivered, this.quota), this.quota));
       this.makoActs.Yes?.reset().setLoop(THREE.LoopOnce, 1).play();
     }
   }
@@ -541,7 +542,7 @@ export class Quest {
     if (s.dl > this.delivered || !this.pend.size) this.delivered = s.dl;
     if (s.dug && !this.dug) this.unearthFx();
     if (s.ph !== this.phase) {
-      if (s.ph === 'hunt' && this.phase === 'intro') { this.hasMap = true; this.phase = 'hunt'; G.toast('Barbarossa haritayı verdi', 'M ile haritaya bak'); }
+      if (s.ph === 'hunt' && this.phase === 'intro') { this.hasMap = true; this.phase = 'hunt'; G.toast(tr("Barbarossa haritayı verdi"), tr("M ile haritaya bak")); }
       else if (s.ph === 'lost') this.finish(false, s.why);
     }
     const ids = new Set();
@@ -562,7 +563,7 @@ export class Quest {
       const mine = P_held(G, it);
       if (where === 'held') {
         if (holder === me) { if (!mine) { /* kaptan bize verdi ama elimizde yok: geri bırak */ this.drop1(it); } continue; }
-        if (mine) { this.releaseLocal(); G.toast('Kaptırdın!', `${G.net.remotes.get(holder)?.name || 'Biri'} senden önce aldı`); }
+        if (mine) { this.releaseLocal(); G.toast(tr("Kaptırdın!"), tr("{0} senden önce aldı", G.net.remotes.get(holder)?.name || tr("Biri"))); }
         if (it.where !== 'held' || it.holder !== holder) { it.holder = holder; this.setWhere(it, 'held', V(x, y, z)); }
       } else {
         if (mine) this.releaseLocal();
@@ -576,7 +577,7 @@ export class Quest {
   onAction(m, from) {
     const it = m.id ? this.items.find((i) => i.id === m.id) : null;
     switch (m.a) {
-      case 'talk': if (this.phase === 'intro') { this.phase = 'hunt'; this.hasMap = true; this.dirty = true; this.G.toast('Barbarossa haritayı verdi', 'M ile haritaya bak'); } break;
+      case 'talk': if (this.phase === 'intro') { this.phase = 'hunt'; this.hasMap = true; this.dirty = true; this.G.toast(tr("Barbarossa haritayı verdi"), tr("M ile haritaya bak")); } break;
       case 'pick': if (it) this.applyPick(it, from); this.dirty = true; break;
       case 'drop': if (it && (it.where !== 'held' || it.holder === from)) this.applyDrop(it, m.w, V(...m.p), !!m.f); this.dirty = true; break;
       case 'deliver': if (this.phase === 'hunt') this.applyDeliver(it && it.holder === from ? it : null, m.gold || 0, from); break;
@@ -613,9 +614,9 @@ export class Quest {
     this.dirty = true;
     this.say(why === 'sunk' ? LINES.sunk : LINES.lose);
     const el = $('#end');
-    el.querySelector('h2').textContent = why === 'sunk' ? 'Gemi battı!' : 'İskeleden yürü!';
-    el.querySelector('p').innerHTML = `${why === 'sunk' ? 'Gemi dibi boyladı, koşu bitti.' : `Güneş battı; taksit eksik kaldı (${this.delivered} / ${this.quota}).`}<br>`
-      + `<b>${this.day - 1}</b> gün taksit ödendi · toplam <b>${this.total}</b> altın teslim edildi.`;
+    el.querySelector('h2').textContent = why === 'sunk' ? tr("Gemi battı!") : tr("İskeleden yürü!");
+    el.querySelector('p').innerHTML = `${why === 'sunk' ? tr("Gemi dibi boyladı, koşu bitti.") : tr("Güneş battı; taksit eksik kaldı ({0} / {1}).", this.delivered, this.quota)}<br>`
+      + tr("<b>{0}</b> gün taksit ödendi · toplam <b>{1}</b> altın teslim edildi.", this.day - 1, this.total);
     setTimeout(() => { el.style.display = 'flex'; document.exitPointerLock?.(); G.playing = false; }, 1800);
     if (win) G.sfx.fixDone(); else G.sfx.sinkJingle();
   }
@@ -668,7 +669,7 @@ export class Quest {
       const r = G.net?.remotes.get(holder);
       const onLand = holder === this.me() ? P.mode === 'world' : r && r.mode === 1;
       const onSkullIsl = hp && onLand && Math.hypot(hp.x - this.skullIsl.x, hp.z - this.skullIsl.z) < this.skullIsl.shore * 1.1;
-      if (this.hunterCool <= 0 && onSkullIsl) { this.summonHunters(hp); this.hunterCool = 10; G.toast('Kafasız geri döndü!', 'Kafatası gemiye ulaşana kadar peşini bırakmaz'); }
+      if (this.hunterCool <= 0 && onSkullIsl) { this.summonHunters(hp); this.hunterCool = 10; G.toast(tr("Kafasız geri döndü!"), tr("Kafatası gemiye ulaşana kadar peşini bırakmaz")); }
     }
     // akşam olunca oyuncuların bulunduğu adalarda başıboş iskeletler
     const k = this.dayT / this.dayLen;
@@ -708,17 +709,17 @@ export class Quest {
   ui() {
     if (document.getElementById('talk')) return;
     const talk = document.createElement('div'); talk.id = 'talk';
-    talk.innerHTML = '<b>Barbarossa</b><p></p>';
+    talk.innerHTML = tr("<b>Barbarossa</b><p></p>");
     const map = document.createElement('div'); map.id = 'map';
-    map.innerHTML = '<canvas width="760" height="560"></canvas><small>M: kapat</small>';
+    map.innerHTML = tr("<canvas width=\"760\" height=\"560\"></canvas><small>M: kapat</small>");
     const end = document.createElement('div'); end.id = 'end';
-    end.innerHTML = '<div class="box"><h2></h2><p></p><button>Yeniden dene</button></div>';
+    end.innerHTML = tr("<div class=\"box\"><h2></h2><p></p><button>Yeniden dene</button></div>");
     end.querySelector('button').addEventListener('click', () => location.reload());
     document.getElementById('hud').append(talk, map);
     document.body.append(end);
   }
   toggleMap() {
-    if (!this.hasMap) { this.G.toast('Haritan yok', 'Önce iskeledeki Barbarossa ile konuş'); return; }
+    if (!this.hasMap) { this.G.toast(tr("Haritan yok"), tr("Önce iskeledeki Barbarossa ile konuş")); return; }
     this.mapOpen = !this.mapOpen;
     $('#map').style.display = this.mapOpen ? 'flex' : 'none';
     if (this.mapOpen) { this.drawMap(); this.G.sfx.sail(); }
@@ -729,31 +730,31 @@ export class Quest {
     const mm = Math.floor(left / 60), ss = Math.floor(left % 60).toString().padStart(2, '0');
     const done = (b) => (b ? 'ok' : '');
     const lines = [];
-    if (this.phase === 'intro') lines.push(['', 'İskeledeki Barbarossa ile konuş']);
+    if (this.phase === 'intro') lines.push(['', tr("İskeledeki Barbarossa ile konuş")]);
     else {
-      lines.push(['info', `<b>${this.day}. gün</b> · taksit <b>${Math.min(this.delivered, this.quota)} / ${this.quota}</b>${this.delivered >= this.quota ? ' ✓' : ''}`]);
-      lines.push(['info', `Kasa: <b>${this.wallet}</b> altın <small>(dükkânda harca)</small>`]);
-      lines.push(['info', `Gün batımına: <b>${mm}:${ss}</b>`]);
-      if (G.combat.gold > 0) lines.push(['info', `Kesende: <b>${G.combat.gold}</b> altın`]);
+      lines.push(['info', tr("<b>{0}. gün</b> · taksit <b>{1} / {2}</b>{3}", this.day, Math.min(this.delivered, this.quota), this.quota, this.delivered >= this.quota ? ' ✓' : '')]);
+      lines.push(['info', tr("Kasa: <b>{0}</b> altın <small>(dükkânda harca)</small>", this.wallet)]);
+      lines.push(['info', tr("Gün batımına: <b>{0}:{1}</b>", mm, ss)]);
+      if (G.combat.gold > 0) lines.push(['info', tr("Kesende: <b>{0}</b> altın", G.combat.gold)]);
       const Gl = G.goals;
       if (!Gl.done) {
-        lines.push([done(Gl.anchor), 'Çapayı kaldır (pruvadaki direk)']);
-        lines.push([done(Gl.sails), 'Yelkenleri aç (direklerin dibi)']);
-        lines.push([done(Gl.wheel), 'Dümene geç (kıç güverte)']);
+        lines.push([done(Gl.anchor), tr("Çapayı kaldır (pruvadaki direk)")]);
+        lines.push([done(Gl.sails), tr("Yelkenleri aç (direklerin dibi)")]);
+        lines.push([done(Gl.wheel), tr("Dümene geç (kıç güverte)")]);
       }
       // adalar: durum özeti + bulunduğun adanın adımları
       const M = this.missions, P = G.player;
       const wp = P.mode === 'ship' ? G.ship.root.localToWorld(P.p.clone()) : P.p;
       const here = M.islandOf(wp);
-      const ISL = [['palm', 'Palmiye Adası', 'kolay'], ['skull', 'Kafatası Adası', 'bulmaca'], ['bar', 'Fırtına Burnu', 'savunma'], ['shark', 'Köpekbalığı Resifi', 'kamp baskını'], ['big', 'Uçurum Adası', 'zindan']];
+      const ISL = [['palm', tr("Palmiye Adası"), tr("kolay")], ['skull', tr("Kafatası Adası"), tr("bulmaca")], ['bar', tr("Fırtına Burnu"), tr("savunma")], ['shark', tr("Köpekbalığı Resifi"), tr("kamp baskını")], ['big', tr("Uçurum Adası"), tr("zindan")]];
       for (const [k, name, tag] of ISL) {
         const st = M.status(k);
-        lines.push([st === 2 ? 'ok' : k === here ? 'here' : 'isl', `${name} <small>· ${tag}</small>${st === 1 ? ' <small>· sürüyor</small>' : ''}`]);
+        lines.push([st === 2 ? 'ok' : k === here ? 'here' : 'isl', `${name} <small>· ${tag}</small>${st === 1 ? tr(" <small>· sürüyor</small>") : ''}`]);
         if (k === here && st !== 2) for (const [c, t] of M.lines(k)) lines.push([c + ' sub', t]);
       }
-      lines.push(['info', 'Ganimeti gemiyle limana getir, Barbarossa’ya teslim et']);
+      lines.push(['info', tr("Ganimeti gemiyle limana getir, Barbarossa’ya teslim et")]);
     }
-    const html = `<b>Haraç</b><ul>${lines.map(([c, t]) => `<li class="${c}">${t}</li>`).join('')}</ul>`;
+    const html = tr("<b>Haraç</b><ul>{0}</ul>", lines.map(([c, t]) => `<li class="${c}">${t}</li>`).join(''));
     const el = $('#goals');
     if (el._q !== html) { el.innerHTML = html; el._q = html; el.style.opacity = 1; }
   }
@@ -799,8 +800,8 @@ export class Quest {
     if (!this.hasMap) {
       g.fillStyle = '#ead6a6'; g.fillRect(0, 0, cv.width, cv.height);
       g.fillStyle = '#4a2f12'; g.font = '40px "Pirata One", serif'; g.textAlign = 'center';
-      g.fillText('Boş parşömen', cv.width / 2, cv.height / 2 - 10);
-      g.font = '24px Nunito, sans-serif'; g.fillText('Haritayı Barbarossa’dan al', cv.width / 2, cv.height / 2 + 30);
+      g.fillText(tr("Boş parşömen"), cv.width / 2, cv.height / 2 - 10);
+      g.font = '24px Nunito, sans-serif'; g.fillText(tr("Haritayı Barbarossa’dan al"), cv.width / 2, cv.height / 2 + 30);
       return;
     }
     const W = cv.width, H = cv.height, G = this.G;
@@ -817,7 +818,7 @@ export class Quest {
     g.strokeStyle = 'rgba(90,60,20,0.15)'; g.lineWidth = 1;
     for (let x = Math.ceil(x0 / 200) * 200; x <= x1; x += 200) { g.beginPath(); g.moveTo(px(x), 0); g.lineTo(px(x), H); g.stroke(); }
     for (let z = Math.ceil(z0 / 200) * 200; z <= z1; z += 200) { g.beginPath(); g.moveTo(0, pz(z)); g.lineTo(W, pz(z)); g.stroke(); }
-    const names = new Map([[G.world.named.port, 'Liman'], [G.world.named.palm, 'Palmiye Adası'], [G.world.named.skull, 'Kafatası Adası'], [G.world.named.bar, 'Fırtına Burnu'], [G.world.named.big, 'Uçurum Adası'], [G.world.named.shark, 'Köpekbalığı Resifi'], [G.world.named.casino, 'Kumar Koyu']]);
+    const names = new Map([[G.world.named.port, tr("Liman")], [G.world.named.palm, tr("Palmiye Adası")], [G.world.named.skull, tr("Kafatası Adası")], [G.world.named.bar, tr("Fırtına Burnu")], [G.world.named.big, tr("Uçurum Adası")], [G.world.named.shark, tr("Köpekbalığı Resifi")], [G.world.named.casino, tr("Kumar Koyu")]]);
     for (const isl of G.world.islands) {
       g.beginPath();
       for (let k = 0; k <= 48; k++) {
@@ -879,9 +880,9 @@ export class Quest {
     const cx = W - 60, cy = 60;
     g.strokeStyle = '#4a2f12'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 30, 0, Math.PI * 2); g.stroke();
     g.fillStyle = '#4a2f12'; g.font = '18px "Pirata One", serif'; g.textAlign = 'center';
-    g.fillText('K', cx, cy - 36); g.fillText('G', cx, cy + 48); g.fillText('D', cx + 44, cy + 6); g.fillText('B', cx - 44, cy + 6);
+    g.fillText(tr("K"), cx, cy - 36); g.fillText(tr("G"), cx, cy + 48); g.fillText(tr("D"), cx + 44, cy + 6); g.fillText(tr("B"), cx - 44, cy + 6);
     g.beginPath(); g.moveTo(cx, cy - 26); g.lineTo(cx - 6, cy); g.lineTo(cx + 6, cy); g.closePath(); g.fill();
     g.fillStyle = '#4a2f12'; g.font = '26px "Pirata One", serif'; g.textAlign = 'left';
-    g.fillText('Barbarossa’nın haritası', 24, H - 22);
+    g.fillText(tr("Barbarossa’nın haritası"), 24, H - 22);
   }
 }

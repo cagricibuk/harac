@@ -1,24 +1,25 @@
 // Eşyalar ve emotelar: Tab basılı → eşya çarkı, B basılı → emote çarkı.
 // Elde tutulan harita (canlı harita dokusu) ve pusula (kuzeyi ve Mako'yu gösterir).
 import * as THREE from 'three';
+import { tr } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 export const TOOLS = [
-  { id: 'sword', name: 'Pala', key: '1', icon: '⚔' },
-  { id: 'pistol', name: 'Tabanca', key: '2', icon: '✹' },
-  { id: 'map', name: 'Harita', key: '3', icon: '🗺' },
-  { id: 'compass', name: 'Pusula', key: '4', icon: '🧭' },
-  { id: 'hands', name: 'Boş el', key: '5', icon: '✋' },
+  { id: 'sword', name: tr("Pala"), key: '1', icon: '⚔' },
+  { id: 'pistol', name: tr("Tabanca"), key: '2', icon: '✹' },
+  { id: 'map', name: tr("Harita"), key: '3', icon: '🗺' },
+  { id: 'compass', name: tr("Pusula"), key: '4', icon: '🧭' },
+  { id: 'hands', name: tr("Boş el"), key: '5', icon: '✋' },
 ];
 export const EMOTES = [
-  { id: 'Wave', name: 'El salla', icon: '👋' },
-  { id: 'Yes', name: 'Evet', icon: '👍' },
-  { id: 'No', name: 'Hayır', icon: '👎' },
-  { id: 'Punch', name: 'Meydan oku', icon: '👊' },
-  { id: 'Jump', name: 'Sevin', icon: '🎉' },
-  { id: 'Duck', name: 'Eğil', icon: '🙇' },
-  { id: 'Death', name: 'Ölü taklidi', icon: '💀' },
+  { id: 'Wave', name: tr("El salla"), icon: '👋' },
+  { id: 'Yes', name: tr("Evet"), icon: '👍' },
+  { id: 'No', name: tr("Hayır"), icon: '👎' },
+  { id: 'Punch', name: tr("Meydan oku"), icon: '👊' },
+  { id: 'Jump', name: tr("Sevin"), icon: '🎉' },
+  { id: 'Duck', name: tr("Eğil"), icon: '🙇' },
+  { id: 'Death', name: tr("Ölü taklidi"), icon: '💀' },
 ];
 
 // ---- viewmodel modelleri ----
@@ -46,7 +47,7 @@ export function makeCompassItem() {
   c.fillStyle = '#f2e6c8'; c.beginPath(); c.arc(64, 64, 62, 0, Math.PI * 2); c.fill();
   c.strokeStyle = '#6b4523'; c.lineWidth = 3; c.stroke();
   c.fillStyle = '#4a2f12'; c.font = 'bold 22px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  [['K', 0], ['D', 90], ['G', 180], ['B', 270]].forEach(([l, a]) => { const r = (a - 90) * Math.PI / 180; c.fillText(l, 64 + Math.cos(r) * 46, 64 + Math.sin(r) * 46); });
+  [[tr("K"), 0], [tr("D"), 90], [tr("G"), 180], [tr("B"), 270]].forEach(([l, a]) => { const r = (a - 90) * Math.PI / 180; c.fillText(l, 64 + Math.cos(r) * 46, 64 + Math.sin(r) * 46); });
   for (let i = 0; i < 16; i++) { const r = i * Math.PI / 8; c.beginPath(); c.moveTo(64 + Math.cos(r) * 56, 64 + Math.sin(r) * 56); c.lineTo(64 + Math.cos(r) * (i % 4 ? 52 : 48), 64 + Math.sin(r) * (i % 4 ? 52 : 48)); c.stroke(); }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const face = new THREE.Mesh(new THREE.CircleGeometry(0.068, 24), new THREE.MeshBasicMaterial({ map: tex }));
@@ -89,8 +90,8 @@ export class Wheel {
       d.innerHTML = `<span class="wi">${it.icon}</span><small${it.color ? ` style="color:${it.color}"` : ''}>${it.key ? it.key + ' · ' : ''}${it.name}</small>`;
       ring.append(d);
     });
-    this.el.querySelector('.wtitle').textContent = kind === 'tools' ? 'Eşyalar' : 'Emotelar';
-    this.el.querySelector('.wname').textContent = 'fareyle seç, bırak';
+    this.el.querySelector('.wtitle').textContent = kind === 'tools' ? tr("Eşyalar") : tr("Emotelar");
+    this.el.querySelector('.wname').textContent = tr("fareyle seç, bırak");
     this.el.style.display = 'block';
     this.mark();
   }

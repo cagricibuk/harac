@@ -2,6 +2,7 @@
 // Bahisler tayfa kasasından. Bütün durum kaptanda; istemciler eylem yollar, kartları durumdan çizer.
 // Kurallar: krupiye 17'de durur, blackjack 3:2 öder, kazanç 1:1, berabere iade.
 import * as THREE from 'three';
+import { tr } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -127,20 +128,20 @@ export class Casino {
     if (mine >= 0) return list;
     this.st.seats.forEach((s, i) => {
       if (s) return;
-      list.push({ id: 'seat' + i, world: this.seatStand(i).add(V(0, 0.9, 0)), r: 0.8, reach: 3.2, text: `<b>[E]</b> Masaya otur (${i + 1}. koltuk)`, press: () => this.act('sit', i) });
+      list.push({ id: 'seat' + i, world: this.seatStand(i).add(V(0, 0.9, 0)), r: 0.8, reach: 3.2, text: tr("<b>[E]</b> Masaya otur ({0}. koltuk)", i + 1), press: () => this.act('sit', i) });
     });
     return list;
   }
   prompt() {
     const s = this.st, i = this.mySeat(); if (i < 0) return null;
     const me = s.seats[i];
-    if (s.ph === 'bet' || s.ph === 'idle') return `<b>1–4</b> bahis (${BETS.join(' / ')}) · <b>Boşluk</b> kalk`;
-    if (s.ph === 'play' && s.turn === i && !me.done) return '<b>[E]</b> Kart çek · <b>F</b> Dur';
-    return '<b>Boşluk</b> kalk';
+    if (s.ph === 'bet' || s.ph === 'idle') return tr("<b>1–4</b> bahis ({0}) · <b>Boşluk</b> kalk", BETS.join(' / '));
+    if (s.ph === 'play' && s.turn === i && !me.done) return tr("<b>[E]</b> Kart çek · <b>F</b> Dur");
+    return tr("<b>Boşluk</b> kalk");
   }
   act(op, arg) {
     const Q = this.G.quest;
-    if (Q.auth()) this.apply(op, arg, Q.me(), this.G.net?.active ? this.G.net.name : 'Sen');
+    if (Q.auth()) this.apply(op, arg, Q.me(), this.G.net?.active ? this.G.net.name : tr("Sen"));
     else this.G.net.send('q', { a: 'bj', op, arg });
   }
   // ---------- kaptan ----------
@@ -148,7 +149,7 @@ export class Casino {
     const G = this.G, Q = G.quest, s = this.st;
     const i = s.seats.findIndex((x) => x && x.id === who);
     switch (op) {
-      case 'sit': if (i < 0 && !s.seats[arg]) { s.seats[arg] = { id: who, name: name || G.net?.remotes.get(who)?.name || 'Korsan', bet: 0, hand: [], done: false, res: '', pay: 0 }; if (s.ph === 'idle') { s.ph = 'bet'; s.t = 15; } } break;
+      case 'sit': if (i < 0 && !s.seats[arg]) { s.seats[arg] = { id: who, name: name || G.net?.remotes.get(who)?.name || tr("Korsan"), bet: 0, hand: [], done: false, res: '', pay: 0 }; if (s.ph === 'idle') { s.ph = 'bet'; s.t = 15; } } break;
       case 'leave': if (i >= 0) s.seats[i] = null; break;
       case 'bet': {
         if (i < 0 || s.ph !== 'bet') break;
@@ -251,7 +252,7 @@ export class Casino {
     if (!x || !x.res) return;
     const G = this.G;
     const col = x.pay > x.bet ? '#7ee08a' : x.pay === x.bet ? '#ffc94d' : '#ff5a4f';
-    G.toast(x.res, x.pay > 0 ? `+${x.pay} altın kasaya` : `${x.bet} altın ahtapotun`, col);
+    G.toast(tr(x.res), x.pay > 0 ? tr("+{0} altın kasaya", x.pay) : tr("{0} altın ahtapotun", x.bet), col);
     if (x.pay > x.bet) G.sfx.coin?.(); else if (!x.pay) G.sfx.hic?.();
   }
 
@@ -338,17 +339,15 @@ export class Casino {
     const st = document.getElementById('status');
     if (d > 14 && myIdx < 0) { this.el.style.display = 'none'; if (st) st.style.visibility = ''; return; }
     this.el.style.display = 'block'; if (st) st.style.visibility = 'hidden';
-    const ph = { idle: 'Masaya otur', bet: `Bahisler · ${Math.max(0, Math.ceil(s.t))} sn`, deal: 'Kartlar dağıtılıyor…', play: `Sıra: ${s.seats[s.turn]?.name || '—'} · ${Math.max(0, Math.ceil(s.t))} sn`, dealer: 'Ahtapot oynuyor…', payout: 'Sonuçlar' }[s.ph];
+    const ph = { idle: tr("Masaya otur"), bet: tr("Bahisler · {0} sn", Math.max(0, Math.ceil(s.t))), deal: tr("Kartlar dağıtılıyor…"), play: tr("Sıra: {0} · {1} sn", s.seats[s.turn]?.name || '—', Math.max(0, Math.ceil(s.t))), dealer: tr("Ahtapot oynuyor…"), payout: tr("Sonuçlar") }[s.ph];
     const dt = handTotal(s.dealer);
     const rows = s.seats.map((x, i) => {
-      if (!x) return `<div class="bjs empty">${i + 1}. koltuk boş</div>`;
+      if (!x) return tr("<div class=\"bjs empty\">{0}. koltuk boş</div>", i + 1);
       const tot = handTotal(x.hand);
       const cls = `${i === s.turn ? 'turn' : ''} ${i === myIdx ? 'me' : ''}`;
-      return `<div class="bjs ${cls}"><b>${esc(x.name)}</b> <small>${x.bet ? x.bet + ' ⛁' : 'bahis yok'}</small><span class="bjc">${x.hand.map(cardName).join(' ')}</span>${x.hand.length ? ` <i>${tot}</i>` : ''}${x.res ? ` <em class="r${x.pay > x.bet ? 'w' : x.pay ? 'p' : 'l'}">${x.res}</em>` : ''}</div>`;
+      return `<div class="bjs ${cls}"><b>${esc(x.name)}</b> <small>${x.bet ? x.bet + ' ⛁' : tr("bahis yok")}</small><span class="bjc">${x.hand.map(cardName).join(' ')}</span>${x.hand.length ? ` <i>${tot}</i>` : ''}${x.res ? ` <em class="r${x.pay > x.bet ? 'w' : x.pay ? 'p' : 'l'}">${tr(x.res)}</em>` : ''}</div>`;
     }).join('');
-    const html = `<h4>🐙 Ahtapot Blackjack</h4><div class="bjph">${ph}</div>
-      <div class="bjd">Krupiye: <span class="bjc">${s.dealer.map(cardName).join(' ') || '—'}</span>${s.dealer.length ? ` <i>${dt}${s.dealer.includes(HIDDEN) ? '+?' : ''}</i>` : ''}</div>${rows}
-      <div class="bjk">Kasa: <b>${this.G.quest.wallet}</b> altın${myIdx >= 0 ? ` · ${this.prompt()}` : ''}</div>`;
+    const html = tr("<h4>🐙 Ahtapot Blackjack</h4><div class=\"bjph\">{0}</div>\n      <div class=\"bjd\">Krupiye: <span class=\"bjc\">{1}</span>{2}</div>{3}\n      <div class=\"bjk\">Kasa: <b>{4}</b> altın{5}</div>", ph, s.dealer.map(cardName).join(' ') || '—', s.dealer.length ? ` <i>${dt}${s.dealer.includes(HIDDEN) ? '+?' : ''}</i>` : '', rows, this.G.quest.wallet, myIdx >= 0 ? ` · ${this.prompt()}` : '');
     if (this.el._h !== html) { this.el.innerHTML = html; this.el._h = html; }
   }
   dispose() { this.root.removeFromParent(); this.el.remove(); const st = document.getElementById('status'); if (st) st.style.visibility = ''; if (this.G.player.locked === 'seat') this.G.player.locked = null; }

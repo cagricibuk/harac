@@ -6,6 +6,7 @@
 // Çok oyunculuda bütün durum kaptanda tutulur; diğerleri eylem yollar, durumu görüntü olarak uygular.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { tr } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const SYMBOLS = ['☀', '☾', '⚓', '☠'];
@@ -276,21 +277,21 @@ export class Missions {
     if (P.mode !== 'world') return list;
     // totemler
     if (!s.td) for (const t of this.totems) {
-      list.push({ id: 'totem' + t.i, world: t.pos.clone().add(V(0, 1.6, 0)), r: 1.2, reach: 3.5, text: s.tp > this.totemCode.indexOf(t.i) ? `Totem ${SYMBOLS[t.i]} uyanık` : `<b>[E]</b> ${SYMBOLS[t.i]} totemini uyandır`, press: () => this.act('totem', t.i) });
+      list.push({ id: 'totem' + t.i, world: t.pos.clone().add(V(0, 1.6, 0)), r: 1.2, reach: 3.5, text: s.tp > this.totemCode.indexOf(t.i) ? tr("Totem {0} uyanık", SYMBOLS[t.i]) : tr("<b>[E]</b> {0} totemini uyandır", SYMBOLS[t.i]), press: () => this.act('totem', t.i) });
     }
-    list.push({ id: 'tablet', world: this.tablet.clone().add(V(0, 0.9, 0)), r: 1.0, reach: 3.2, text: '<b>[E]</b> Taş tableti oku', press: () => this.act('tablet') });
+    list.push({ id: 'tablet', world: this.tablet.clone().add(V(0, 0.9, 0)), r: 1.0, reach: 3.2, text: tr("<b>[E]</b> Taş tableti oku"), press: () => this.act('tablet') });
     // ateş
-    if (P.held === 'loot' && P.heldItem?.kind === 'wood' && !s.fire) list.push({ id: 'fire', world: this.firePos.clone().add(V(0, 0.8, 0)), r: 1.6, reach: 4, text: '<b>[E]</b> Odunu ateşe koy', press: () => { const it = P.heldItem; Q.releaseLocal(); Q.removeItem(it); this.act('wood', it.id); } });
+    if (P.held === 'loot' && P.heldItem?.kind === 'wood' && !s.fire) list.push({ id: 'fire', world: this.firePos.clone().add(V(0, 0.8, 0)), r: 1.6, reach: 4, text: tr("<b>[E]</b> Odunu ateşe koy"), press: () => { const it = P.heldItem; Q.releaseLocal(); Q.removeItem(it); this.act('wood', it.id); } });
     // ipucu taşları
-    for (const c of this.clues) list.push({ id: 'clue' + c.i, world: c.pos.clone().add(V(0, 1.6, 0.9)), r: 1.0, reach: 3.2, text: '<b>[E]</b> Yazıtı oku', press: () => this.act('clue', c.i) });
+    for (const c of this.clues) list.push({ id: 'clue' + c.i, world: c.pos.clone().add(V(0, 1.6, 0.9)), r: 1.0, reach: 3.2, text: tr("<b>[E]</b> Yazıtı oku"), press: () => this.act('clue', c.i) });
     // şifre halkaları ve mağara
-    if (!s.door) this.dialWorld.forEach((p, i) => list.push({ id: 'dial' + i, world: p.clone().add(V(0, 0.8, 0)), r: 0.6, reach: 3, text: `<b>[E]</b> ${i + 1}. halkayı çevir (${SYMBOLS[s.dial[i]]})`, press: () => this.act('dial', i) }));
-    else if (!this.inDungeon(P.p)) list.push({ id: 'cave', world: this.doorPos.clone().add(V(0, 1.5, 0)), r: 1.8, reach: 4, text: '<b>[E]</b> Mağaraya gir', press: () => this.enter(true) });
+    if (!s.door) this.dialWorld.forEach((p, i) => list.push({ id: 'dial' + i, world: p.clone().add(V(0, 0.8, 0)), r: 0.6, reach: 3, text: tr("<b>[E]</b> {0}. halkayı çevir ({1})", i + 1, SYMBOLS[s.dial[i]]), press: () => this.act('dial', i) }));
+    else if (!this.inDungeon(P.p)) list.push({ id: 'cave', world: this.doorPos.clone().add(V(0, 1.5, 0)), r: 1.8, reach: 4, text: tr("<b>[E]</b> Mağaraya gir"), press: () => this.enter(true) });
     // zindan içi
     if (this.inDungeon(P.p)) {
       const O = this.O;
-      list.push({ id: 'exit', world: O.clone().add(V(-3.6, 1.6, 0)), r: 0.9, reach: 3, text: '<b>[E]</b> Yüzeye tırman', press: () => this.enter(false) });
-      if (!s.gate) this.levers.forEach((l, i) => list.push({ id: 'lever' + i, world: O.clone().add(l.p).setY(FLOOR + 1.5), r: 0.7, reach: 2.8, text: s.lev[i] > 0 ? 'Kol çekili…' : '<b>[E]</b> Kolu çek', press: () => this.act('lever', i) }));
+      list.push({ id: 'exit', world: O.clone().add(V(-3.6, 1.6, 0)), r: 0.9, reach: 3, text: tr("<b>[E]</b> Yüzeye tırman"), press: () => this.enter(false) });
+      if (!s.gate) this.levers.forEach((l, i) => list.push({ id: 'lever' + i, world: O.clone().add(l.p).setY(FLOOR + 1.5), r: 0.7, reach: 2.8, text: s.lev[i] > 0 ? tr("Kol çekili…") : tr("<b>[E]</b> Kolu çek"), press: () => this.act('lever', i) }));
     }
     return list;
   }
@@ -311,11 +312,11 @@ export class Missions {
   }
   readTablet() {
     const order = this.totemCode.map((i) => SYMBOLS[i]).join('  →  ');
-    this.G.toast('Taş tablet', `Uyandırma sırası: ${order}`);
+    this.G.toast(tr("Taş tablet"), tr("Uyandırma sırası: {0}", order));
     this.tabletRead = true;
   }
   readClue(i) {
-    this.G.toast(`${i + 1}. yazıt`, `“Kapının ${i + 1}. halkası ${SYMBOLS[this.code[i]]} ister.”`);
+    this.G.toast(tr("{0}. yazıt", i + 1), tr("“Kapının {0}. halkası {1} ister.”", i + 1, SYMBOLS[this.code[i]]));
     this.G.sfx.pickup?.();
   }
   // kaptan: eylemi uygula
@@ -326,10 +327,10 @@ export class Missions {
         if (s.td || this.totemCode.indexOf(arg) < s.tp) break;
         if (this.totemCode[s.tp] === arg) {
           s.tp++; G.sfx.bell?.();
-          if (s.tp >= 4) { s.td = 1; G.toast('Mühür kırıldı!', 'Lanetli kafatası artık alınabilir'); G.sfx.fixDone?.(); }
+          if (s.tp >= 4) { s.td = 1; G.toast(tr("Mühür kırıldı!"), tr("Lanetli kafatası artık alınabilir")); G.sfx.fixDone?.(); }
         } else {
           s.tp = 0; s.tr++;
-          G.toast('Yanlış sıra!', 'Totemler sustu… ve kum kıpırdıyor');
+          G.toast(tr("Yanlış sıra!"), tr("Totemler sustu… ve kum kıpırdıyor"));
           const at = this.totems[arg].pos;
           for (let i = 0; i < 2; i++) C.spawn('skeleton', { isl: G.world.named.skull, at, dmin: 5, dmax: 9 });
         }
@@ -340,20 +341,20 @@ export class Missions {
         if (it) Q.removeItem(it);
         if (s.fire) break;
         s.wood = Math.min(4, s.wood + 1); G.sfx.thud?.();
-        if (s.wood >= 4) { s.fire = 1; s.defT = 0; s.defW = 0; G.toast('İşaret ateşi yandı!', 'Ateşi üç dalga boyunca koru'); G.sfx.horn?.(); }
+        if (s.wood >= 4) { s.fire = 1; s.defT = 0; s.defW = 0; G.toast(tr("İşaret ateşi yandı!"), tr("Ateşi üç dalga boyunca koru")); G.sfx.horn?.(); }
         break;
       }
       case 'clue': s.clues |= 1 << arg; break;
       case 'dial': {
         if (s.door) break;
         s.dial[arg] = (s.dial[arg] + 1) % 4; G.sfx.knock?.();
-        if (s.dial.every((d, i) => d === this.code[i])) { s.door = 1; G.toast('Kaya yuvarlandı!', 'Uçurum Adası’nın mağarası açıldı'); G.sfx.slam?.(); }
+        if (s.dial.every((d, i) => d === this.code[i])) { s.door = 1; G.toast(tr("Kaya yuvarlandı!"), tr("Uçurum Adası’nın mağarası açıldı")); G.sfx.slam?.(); }
         break;
       }
       case 'lever': {
         if (s.gate) break;
         s.lev[arg] = 7; G.sfx.chain?.();
-        if (s.lev[0] > 0 && s.lev[1] > 0) { s.gate = 1; G.toast('Kafes kalktı!', 'Daha derine'); G.sfx.chain?.(); }
+        if (s.lev[0] > 0 && s.lev[1] > 0) { s.gate = 1; G.toast(tr("Kafes kalktı!"), tr("Daha derine")); G.sfx.chain?.(); }
         break;
       }
     }
@@ -364,16 +365,16 @@ export class Missions {
     if (!s) return;
     const o = this.st;
     // olay bildirimleri (istemci)
-    if (s.td && !o.td) this.G.toast('Mühür kırıldı!', 'Lanetli kafatası artık alınabilir');
-    if (s.tr > o.tr) this.G.toast('Yanlış sıra!', 'Totemler sustu… ve kum kıpırdıyor');
-    if (s.fire && !o.fire) this.G.toast('İşaret ateşi yandı!', 'Ateşi üç dalga boyunca koru');
-    if (s.def && !o.def) this.G.toast('Kargo kumdan çıktı!', 'Sandıkları gemiye taşı');
-    if (s.door && !o.door) this.G.toast('Kaya yuvarlandı!', 'Uçurum Adası’nın mağarası açıldı');
-    if (s.gate && !o.gate) this.G.toast('Kafes kalktı!', 'Daha derine');
-    if (s.boss === 2 && o.boss !== 2) this.G.toast('Kemik Kaptan düştü!', 'Hazine odası açıldı');
-    if (s.shk === 1 && o.shk === 0) this.G.toast('Köpekbalığı kampı!', 'Kampı temizle');
-    if (s.shk === 2 && o.shk === 1) this.G.toast('KÖPEKBALIĞI REİSİ', 'Kampın sahibi geldi!');
-    if (s.shk === 3 && o.shk !== 3) this.G.toast('Reis düştü!', 'Sandığın mührü kırıldı');
+    if (s.td && !o.td) this.G.toast(tr("Mühür kırıldı!"), tr("Lanetli kafatası artık alınabilir"));
+    if (s.tr > o.tr) this.G.toast(tr("Yanlış sıra!"), tr("Totemler sustu… ve kum kıpırdıyor"));
+    if (s.fire && !o.fire) this.G.toast(tr("İşaret ateşi yandı!"), tr("Ateşi üç dalga boyunca koru"));
+    if (s.def && !o.def) this.G.toast(tr("Kargo kumdan çıktı!"), tr("Sandıkları gemiye taşı"));
+    if (s.door && !o.door) this.G.toast(tr("Kaya yuvarlandı!"), tr("Uçurum Adası’nın mağarası açıldı"));
+    if (s.gate && !o.gate) this.G.toast(tr("Kafes kalktı!"), tr("Daha derine"));
+    if (s.boss === 2 && o.boss !== 2) this.G.toast(tr("Kemik Kaptan düştü!"), tr("Hazine odası açıldı"));
+    if (s.shk === 1 && o.shk === 0) this.G.toast(tr("Köpekbalığı kampı!"), tr("Kampı temizle"));
+    if (s.shk === 2 && o.shk === 1) this.G.toast(tr("KÖPEKBALIĞI REİSİ"), tr("Kampın sahibi geldi!"));
+    if (s.shk === 3 && o.shk !== 3) this.G.toast(tr("Reis düştü!"), tr("Sandığın mührü kırıldı"));
     this.st = { ...s };
   }
 
@@ -408,12 +409,12 @@ export class Missions {
         while (s.defW < 3 && s.defT >= waves[s.defW]) {
           const n = 2 + s.defW, pool = ['skeleton', 'skeleton', 'headless', 'headless'];
           for (let i = 0; i < n; i++) C.queueSpawn(i * 0.6, pool[Math.min(3, Math.floor(Math.random() * (2 + s.defW)))], { isl: storm, at: this.firePos, dmin: 10, dmax: 16 });
-          s.defW++; G.toast(`Dalga ${s.defW} / 3`, 'Ateşi koru!'); Q.dirty = true;
+          s.defW++; G.toast(tr("Dalga {0} / 3", s.defW), tr("Ateşi koru!")); Q.dirty = true;
         }
         const alive = C.enemies.some((e) => !e.dead && e.isl === storm);
         if (s.defW >= 3 && s.defT > 75 && !alive) {
           s.def = 1; Q.dirty = true;
-          G.toast('Kargo kumdan çıktı!', 'Sandıkları gemiye taşı');
+          G.toast(tr("Kargo kumdan çıktı!"), tr("Sandıkları gemiye taşı"));
           for (let i = 0; i < 2; i++) {
             const a = Math.random() * Math.PI * 2, p = this.firePos.clone().add(V(Math.cos(a) * 3.5, 0, Math.sin(a) * 3.5));
             const it = Q.spawnItem('chest', p, true, 'cargo' + i); it.rising = 0.9;
@@ -431,14 +432,14 @@ export class Missions {
       const near = Q.players().some((q) => q.land && Math.hypot(q.p.x - this.camp.x, q.p.z - this.camp.z) < 22);
       const alive = () => C.enemies.some((e) => !e.dead && e.isl === shI) || C.queue.some((q) => q.opts?.isl === shI);
       if (s.shk === 0 && near) {
-        s.shk = 1; Q.dirty = true; G.toast('Köpekbalığı kampı!', 'Kampı temizle');
+        s.shk = 1; Q.dirty = true; G.toast(tr("Köpekbalığı kampı!"), tr("Kampı temizle"));
         for (let i = 0; i < 4; i++) C.queueSpawn(0.3 + i * 0.5, 'sharky', { isl: shI, at: this.camp, dmin: 5, dmax: 11 });
       } else if (s.shk === 1 && !alive()) {
-        s.shk = 2; Q.dirty = true; G.toast('KÖPEKBALIĞI REİSİ', 'Kampın sahibi geldi!'); G.sfx.horn?.();
+        s.shk = 2; Q.dirty = true; G.toast(tr("KÖPEKBALIĞI REİSİ"), tr("Kampın sahibi geldi!")); G.sfx.horn?.();
         this.reis = C.spawn('mako', { isl: shI, at: this.camp, dmin: 3, dmax: 6 });
         for (let i = 0; i < 2; i++) C.queueSpawn(1 + i, 'sharky', { isl: shI, at: this.camp, dmin: 6, dmax: 10 });
       } else if (s.shk === 2 && (!this.reis || this.reis.dead || !C.enemies.includes(this.reis)) && !alive()) {
-        s.shk = 3; Q.dirty = true; G.toast('Reis düştü!', 'Sandığın mührü kırıldı'); G.sfx.fixDone?.();
+        s.shk = 3; Q.dirty = true; G.toast(tr("Reis düştü!"), tr("Sandığın mührü kırıldı")); G.sfx.fixDone?.();
       }
     }
     // yüzen köpekbalıkları: ada çevresinde döner, sudaki oyuncuyu ısırır (her ekran kendi oyuncusu için)
@@ -456,7 +457,7 @@ export class Missions {
       if (P.mode === 'world' && P.inWater && k.bite <= 0 && Math.hypot(P.p.x - k.o.position.x, P.p.z - k.o.position.z) < 2.4) {
         k.bite = 2; k.acts.Swim_Bite?.reset().setLoop(THREE.LoopOnce, 1).play();
         C.hurt(15, V(P.p.x - k.o.position.x, 0, P.p.z - k.o.position.z).normalize(), false);
-        G.toast('Köpekbalığı!', 'Sudan çık!'); C.vfx.burstSparks(P.p.clone().add(V(0, 0.4, 0)), { n: 10, color: '#c0261d', speed: 4 });
+        G.toast(tr("Köpekbalığı!"), tr("Sudan çık!")); C.vfx.burstSparks(P.p.clone().add(V(0, 0.4, 0)), { n: 10, color: '#c0261d', speed: 4 });
       }
     }
     // ipucu taşları: okunanlar herkese görünür
@@ -479,17 +480,17 @@ export class Missions {
       if (s.gate && s.crypt === 0 && inRoom('K')) {
         s.crypt = 1; Q.dirty = true;
         for (let i = 0; i < 5; i++) C.queueSpawn(0.3 + i * 0.5, i === 4 ? 'headless' : 'skeleton', { isl: this.arenas.K, at: V(this.arenas.K.x, FLOOR, this.arenas.K.z), dmin: 2, dmax: 5.5 });
-        G.toast('Mahzen uyandı!', 'Hepsini temizle');
+        G.toast(tr("Mahzen uyandı!"), tr("Hepsini temizle"));
       }
-      if (s.crypt === 1 && !C.queue.length && !C.enemies.some((e) => !e.dead && e.isl === this.arenas.K)) { s.crypt = 2; Q.dirty = true; G.toast('Mahzen sustu', 'İleride bir şey homurdanıyor…'); }
+      if (s.crypt === 1 && !C.queue.length && !C.enemies.some((e) => !e.dead && e.isl === this.arenas.K)) { s.crypt = 2; Q.dirty = true; G.toast(tr("Mahzen sustu"), tr("İleride bir şey homurdanıyor…")); }
       if (s.crypt >= 2 && s.boss === 0 && inRoom('B')) {
         s.boss = 1; Q.dirty = true;
         const A = this.arenas.B;
         this.bossE = C.spawn('boss', { isl: A, at: V(A.x + 4, FLOOR, A.z), dmin: 0.5, dmax: 2 });
         for (let i = 0; i < 2; i++) C.queueSpawn(1.5 + i, 'skeleton', { isl: A, at: V(A.x, FLOOR, A.z), dmin: 4, dmax: 7 });
-        G.toast('KEMİK KAPTAN', 'Hazinemi istiyorsan gel al!'); G.sfx.horn?.();
+        G.toast(tr("KEMİK KAPTAN"), tr("Hazinemi istiyorsan gel al!")); G.sfx.horn?.();
       }
-      if (s.boss === 1 && this.bossE && (this.bossE.dead || !C.enemies.includes(this.bossE))) { s.boss = 2; s.tdoor = 1; Q.dirty = true; G.toast('Kemik Kaptan düştü!', 'Hazine odası açıldı'); G.sfx.fixDone?.(); }
+      if (s.boss === 1 && this.bossE && (this.bossE.dead || !C.enemies.includes(this.bossE))) { s.boss = 2; s.tdoor = 1; Q.dirty = true; G.toast(tr("Kemik Kaptan düştü!"), tr("Hazine odası açıldı")); G.sfx.fixDone?.(); }
     }
     // zindan ışığı: yalnızca biri içerideyken
     const camIn = this.inDungeon(G.camera.position);
@@ -520,30 +521,30 @@ export class Missions {
     const s = this.st, Q = this.Q, L = [];
     const ok = (b) => (b ? 'ok' : '');
     if (k === 'palm') {
-      L.push([ok(Q.dug), 'Haritadaki X’i bul ve kaz']);
-      L.push([ok(this.status('palm') === 2), 'Sandığı gemiye taşı']);
+      L.push([ok(Q.dug), tr("Haritadaki X’i bul ve kaz")]);
+      L.push([ok(this.status('palm') === 2), tr("Sandığı gemiye taşı")]);
     } else if (k === 'skull') {
-      L.push([ok(this.tabletRead || s.tp > 0 || s.td), 'Kaidenin yanındaki taş tableti oku']);
-      L.push([ok(s.td), `Totemleri sırayla uyandır (${s.td ? 4 : s.tp}/4)`]);
-      L.push([ok(!Q.skull.onPedestal), 'Lanetli kafatasını al, kafasızdan kaç']);
-      L.push(['info', 'Altın sandık bekçilerle korunuyor']);
+      L.push([ok(this.tabletRead || s.tp > 0 || s.td), tr("Kaidenin yanındaki taş tableti oku")]);
+      L.push([ok(s.td), tr("Totemleri sırayla uyandır ({0}/4)", s.td ? 4 : s.tp)]);
+      L.push([ok(!Q.skull.onPedestal), tr("Lanetli kafatasını al, kafasızdan kaç")]);
+      L.push(['info', tr("Altın sandık bekçilerle korunuyor")]);
     } else if (k === 'bar') {
-      L.push([ok(s.fire), `Odun demetlerini işaret ateşine taşı (${s.wood}/4)`]);
-      L.push([ok(s.def), s.fire && !s.def ? `Ateşi koru: dalga ${Math.max(1, s.defW)}/3` : 'Ateşi üç dalga boyunca koru']);
-      L.push([ok(this.status('bar') === 2), 'Kayıp kargoyu gemiye taşı']);
+      L.push([ok(s.fire), tr("Odun demetlerini işaret ateşine taşı ({0}/4)", s.wood)]);
+      L.push([ok(s.def), s.fire && !s.def ? tr("Ateşi koru: dalga {0}/3", Math.max(1, s.defW)) : tr("Ateşi üç dalga boyunca koru")]);
+      L.push([ok(this.status('bar') === 2), tr("Kayıp kargoyu gemiye taşı")]);
     } else if (k === 'shark') {
-      L.push([ok(s.shk >= 2), 'Kamptaki köpekbalığı adamları temizle']);
-      L.push([ok(s.shk >= 3), 'Köpekbalığı Reisi’ni yen']);
-      L.push([ok(this.status('shark') === 2), 'Reis’in sandığını gemiye taşı']);
-      L.push(['info', 'Suya girme: köpekbalıkları ısırır!']);
+      L.push([ok(s.shk >= 2), tr("Kamptaki köpekbalığı adamları temizle")]);
+      L.push([ok(s.shk >= 3), tr("Köpekbalığı Reisi’ni yen")]);
+      L.push([ok(this.status('shark') === 2), tr("Reis’in sandığını gemiye taşı")]);
+      L.push(['info', tr("Suya girme: köpekbalıkları ısırır!")]);
     } else if (k === 'big') {
       const n = [0, 1, 2].filter((i) => s.clues & (1 << i)).length;
-      L.push([ok(n === 3 || s.door), `Adadaki yazıtları oku (${n}/3)`]);
-      L.push([ok(s.door), 'Mağara kapısının halkalarını doğru işaretlere çevir']);
-      L.push([ok(s.gate), 'Zindanda iki kolu aynı anda çekili tut']);
-      L.push([ok(s.crypt >= 2), 'Mahzeni temizle']);
-      L.push([ok(s.boss === 2), 'Kemik Kaptan’ı yen']);
-      L.push([ok(this.status('big') === 2), 'Kaptanın sandığını gemiye taşı']);
+      L.push([ok(n === 3 || s.door), tr("Adadaki yazıtları oku ({0}/3)", n)]);
+      L.push([ok(s.door), tr("Mağara kapısının halkalarını doğru işaretlere çevir")]);
+      L.push([ok(s.gate), tr("Zindanda iki kolu aynı anda çekili tut")]);
+      L.push([ok(s.crypt >= 2), tr("Mahzeni temizle")]);
+      L.push([ok(s.boss === 2), tr("Kemik Kaptan’ı yen")]);
+      L.push([ok(this.status('big') === 2), tr("Kaptanın sandığını gemiye taşı")]);
     }
     return L;
   }

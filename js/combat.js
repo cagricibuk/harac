@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { VFX } from './vfx.js';
+import { tr } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -15,26 +16,26 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export const TYPES = {
-  skeleton: { model: 'Characters_Skeleton', name: 'İskelet', hp: 60, speed: 3.6, dmg: 12, reach: 1.9, windup: 0.55, scale: 1.05, poise: 0, fx: 'bone', gold: [8, 15], moves: ['swing'] },
-  headless: { model: 'Characters_Skeleton_Headless', name: 'Kafasız İskelet', hp: 40, speed: 4.8, dmg: 9, reach: 1.8, windup: 0.38, scale: 1.0, poise: 0, fx: 'bone', gold: [5, 10], moves: ['swing', 'lunge', 'lunge'] },
-  sharky: { model: 'Characters_Sharky', name: 'Sharky', hp: 100, speed: 4.0, dmg: 16, reach: 2.0, windup: 0.5, scale: 1.1, poise: 1, fx: 'water', gold: [12, 22], moves: ['swing', 'swing', 'lunge'] },
-  boss: { model: 'Characters_Skeleton', name: 'Kemik Kaptan', hp: 460, speed: 3.1, dmg: 26, reach: 2.7, windup: 0.7, scale: 1.9, poise: 2, fx: 'bone', gold: [70, 100], moves: ['swing', 'slam', 'swing'], cost: 2 },
-  mako: { model: 'Characters_Mako', name: 'Köpekbalığı Reisi', hp: 240, speed: 3.2, dmg: 24, reach: 2.5, windup: 0.75, scale: 1.4, poise: 2, fx: 'water', gold: [40, 60], moves: ['swing', 'slam'], cost: 2 },
+  skeleton: { model: 'Characters_Skeleton', name: tr("İskelet"), hp: 60, speed: 3.6, dmg: 12, reach: 1.9, windup: 0.55, scale: 1.05, poise: 0, fx: 'bone', gold: [8, 15], moves: ['swing'] },
+  headless: { model: 'Characters_Skeleton_Headless', name: tr("Kafasız İskelet"), hp: 40, speed: 4.8, dmg: 9, reach: 1.8, windup: 0.38, scale: 1.0, poise: 0, fx: 'bone', gold: [5, 10], moves: ['swing', 'lunge', 'lunge'] },
+  sharky: { model: 'Characters_Sharky', name: tr("Sharky"), hp: 100, speed: 4.0, dmg: 16, reach: 2.0, windup: 0.5, scale: 1.1, poise: 1, fx: 'water', gold: [12, 22], moves: ['swing', 'swing', 'lunge'] },
+  boss: { model: 'Characters_Skeleton', name: tr("Kemik Kaptan"), hp: 460, speed: 3.1, dmg: 26, reach: 2.7, windup: 0.7, scale: 1.9, poise: 2, fx: 'bone', gold: [70, 100], moves: ['swing', 'slam', 'swing'], cost: 2 },
+  mako: { model: 'Characters_Mako', name: tr("Köpekbalığı Reisi"), hp: 240, speed: 3.2, dmg: 24, reach: 2.5, windup: 0.75, scale: 1.4, poise: 2, fx: 'water', gold: [40, 60], moves: ['swing', 'slam'], cost: 2 },
 };
 export const TYPE_LIST = Object.keys(TYPES);
 // silahlar: yakın dövüş, ateşli, atılan. Nadirlik hasarı çarpar.
 export const WEAPONS = {
-  sword: { cls: 'melee', model: 'Weapon_Cutlass', scale: 0.95, dmg: 1, speed: 1, name: 'Pala' },
-  axe: { cls: 'melee', model: 'Weapon_Axe', scale: 1.05, dmg: 1.45, speed: 0.8, name: 'Balta' },
-  pistol: { cls: 'gun', model: 'Weapon_Pistol', scale: 0.36, dmg: 55, reload: 2.2, shells: 1, pellets: 1, spread: 0.015, range: 45, zoom: 14, name: 'Tabanca' },
-  rifle: { cls: 'gun', model: 'Weapon_Rifle', scale: 0.3, dmg: 105, reload: 2.8, shells: 1, pellets: 1, spread: 0.004, range: 95, zoom: 30, name: 'Tüfek' },
-  shotgun: { cls: 'gun', model: 'Weapon_DoubleShotgun', scale: 0.42, dmg: 20, reload: 2.6, shells: 2, pellets: 7, spread: 0.085, range: 20, zoom: 8, name: 'Çift namlulu' },
-  bomb: { cls: 'throw', model: 'Prop_Bomb', scale: 0.42, dmg: 150, radius: 5.5, name: 'Bomba' },
+  sword: { cls: 'melee', model: 'Weapon_Cutlass', scale: 0.95, dmg: 1, speed: 1, name: tr("Pala") },
+  axe: { cls: 'melee', model: 'Weapon_Axe', scale: 1.05, dmg: 1.45, speed: 0.8, name: tr("Balta") },
+  pistol: { cls: 'gun', model: 'Weapon_Pistol', scale: 0.36, dmg: 55, reload: 2.2, shells: 1, pellets: 1, spread: 0.015, range: 45, zoom: 14, name: tr("Tabanca") },
+  rifle: { cls: 'gun', model: 'Weapon_Rifle', scale: 0.3, dmg: 105, reload: 2.8, shells: 1, pellets: 1, spread: 0.004, range: 95, zoom: 30, name: tr("Tüfek") },
+  shotgun: { cls: 'gun', model: 'Weapon_DoubleShotgun', scale: 0.42, dmg: 20, reload: 2.6, shells: 2, pellets: 7, spread: 0.085, range: 20, zoom: 8, name: tr("Çift namlulu") },
+  bomb: { cls: 'throw', model: 'Prop_Bomb', scale: 0.42, dmg: 150, radius: 5.5, name: tr("Bomba") },
 };
 export const RARITY = [
-  { name: 'Sıradan', color: '#5fd068', mul: 1 },
-  { name: 'Nadir', color: '#4aa3ff', mul: 1.25 },
-  { name: 'Destansı', color: '#b45cff', mul: 1.55 },
+  { name: tr("Sıradan"), color: '#5fd068', mul: 1 },
+  { name: tr("Nadir"), color: '#4aa3ff', mul: 1.25 },
+  { name: tr("Destansı"), color: '#b45cff', mul: 1.55 },
 ];
 const ANIM_LIST = ['Idle', 'Walk', 'Run', 'Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land'];
 const ONCE = new Set(['Sword', 'HitReact', 'Death', 'Punch', 'Jump', 'Duck', 'Wave', 'No', 'Yes', 'Jump_Land']);
@@ -78,12 +79,12 @@ const SW = {
 };
 // wind: hazırlık bitişi, act: vuruş penceresi, cancel: bu andan sonra iptal edilebilir
 const SWINGS = [
-  { name: 'sağdan', k: ['a0', 'a1', 'a2'], dur: 0.46, wind: 0.1, act: [0.15, 0.22], dmg: 20, kb: 2.4, roll: 0.07, stop: 0.055 },
-  { name: 'soldan', k: ['b0', 'b1', 'b2'], dur: 0.46, wind: 0.1, act: [0.15, 0.22], dmg: 22, kb: 2.4, roll: -0.07, stop: 0.055 },
-  { name: 'dürtme', k: ['c0', 'c1', 'c2'], dur: 0.55, wind: 0.13, act: [0.17, 0.25], dmg: 32, kb: 6.5, roll: 0.0, stop: 0.09, finisher: true },
+  { name: tr("sağdan"), k: ['a0', 'a1', 'a2'], dur: 0.46, wind: 0.1, act: [0.15, 0.22], dmg: 20, kb: 2.4, roll: 0.07, stop: 0.055 },
+  { name: tr("soldan"), k: ['b0', 'b1', 'b2'], dur: 0.46, wind: 0.1, act: [0.15, 0.22], dmg: 22, kb: 2.4, roll: -0.07, stop: 0.055 },
+  { name: tr("dürtme"), k: ['c0', 'c1', 'c2'], dur: 0.55, wind: 0.13, act: [0.17, 0.25], dmg: 32, kb: 6.5, roll: 0.0, stop: 0.09, finisher: true },
 ];
-const HEAVY = { name: 'ağır', k: ['h0', 'h1', 'h2'], dur: 0.64, wind: 0.0, act: [0.08, 0.18], dmg: 50, kb: 8, roll: 0.0, stop: 0.12, heavy: true, launch: true, cone: 50 };
-const DASH = { name: 'koşarak', k: ['c0', 'c1', 'c2'], dur: 0.52, wind: 0.06, act: [0.11, 0.24], dmg: 34, kb: 7, roll: 0, stop: 0.08, dash: 8.5 };
+const HEAVY = { name: tr("ağır"), k: ['h0', 'h1', 'h2'], dur: 0.64, wind: 0.0, act: [0.08, 0.18], dmg: 50, kb: 8, roll: 0.0, stop: 0.12, heavy: true, launch: true, cone: 50 };
+const DASH = { name: tr("koşarak"), k: ['c0', 'c1', 'c2'], dur: 0.52, wind: 0.06, act: [0.11, 0.24], dmg: 34, kb: 7, roll: 0, stop: 0.08, dash: 8.5 };
 const PI = {
   idle: { p: V(0.2, -0.3, -0.34), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, Math.PI / 2 + 0.1, 0)) },
   aim: { p: V(0.03, -0.2, -0.32), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) },
@@ -250,7 +251,7 @@ export class Combat {
     const pool = ['skeleton', 'skeleton', 'headless', 'sharky'];
     for (let i = 0; i < n; i++) this.queue.push({ t: i * 0.5, type: pool[Math.floor(Math.random() * pool.length)] });
     if (this.wave % 3 === 0) this.queue.push({ t: n * 0.5 + 0.5, type: 'mako' });
-    this.G.toast(`Dalga ${this.wave}`, `${n + (this.wave % 3 === 0 ? 1 : 0)} düşman kumdan çıkıyor`);
+    this.G.toast(tr("Dalga {0}", this.wave), tr("{0} düşman kumdan çıkıyor", n + (this.wave % 3 === 0 ? 1 : 0)));
   }
   queueSpawn(t, type, opts) { this.queue.push({ t, type, opts }); }
   clear() { for (const e of this.enemies) e.obj.removeFromParent(); this.enemies = []; this.waveOn = false; this.queue = []; this.tokUsed = 0; }
@@ -279,7 +280,7 @@ export class Combat {
         this.hp = this.maxHp;
         if (this.testMode) {
           Pl.p.copy(this.spawnPos); Pl.p.y = this.arena.heightAt(Pl.p.x, Pl.p.z) + 0.05; Pl.v.set(0, 0, 0);
-          G.toast('Yeniden doğdun', 'Q ile atılmayı, sağ tıkla parry yapmayı dene');
+          G.toast(tr("Yeniden doğdun"), tr("Q ile atılmayı, sağ tıkla parry yapmayı dene"));
         } else G.respawnOnShip();
       }
     } else {
@@ -336,10 +337,10 @@ export class Combat {
         l.gone = true; l.obj.removeFromParent();
         if (this.net()) { if (this.puppet()) this.G.net.send('take', l.lid); else this.G.net.event({ k: 'gone', lid: l.lid }); }
         if (l.kind === 'gold') {
-          this.gold += l.value; G.sfx.coin?.(); this.float(l.obj.position, `+${l.value} altın`, '#ffc94d');
+          this.gold += l.value; G.sfx.coin?.(); this.float(l.obj.position, tr("+{0} altın", l.value), '#ffc94d');
           this.vfx.burstSparks(l.obj.position, { n: 14, color: '#ffd76a', speed: 4, len: 0.2, gravity: 4 });
         } else {
-          this.hp = Math.min(this.maxHp, this.hp + 25); G.sfx.eat?.(); this.float(l.obj.position, '+25 can', '#7ee08a');
+          this.hp = Math.min(this.maxHp, this.hp + 25); G.sfx.eat?.(); this.float(l.obj.position, tr("+25 can"), '#7ee08a');
         }
       }
     }
@@ -504,7 +505,7 @@ export class Combat {
     this.spawnBomb(o, v, true);
     G.sfx.swoosh?.(0.9);
     if (this.net()) G.net.fx({ k: 'bomb', o: [r2(o.x), r2(o.y), r2(o.z)], v: [r2(v.x), r2(v.y), r2(v.z)] });
-    if ((G.inv.bombs || 0) <= 0) G.toast('Bomba bitti', 'Hazinelerden ya da dükkândan yenisini bul');
+    if ((G.inv.bombs || 0) <= 0) G.toast(tr("Bomba bitti"), tr("Hazinelerden ya da dükkândan yenisini bul"));
   }
   // mine: hasarı bu oyuncu hesaplar; diğerlerinde yalnızca görüntü
   spawnBomb(o, v, mine) {
@@ -1061,14 +1062,14 @@ export class Combat {
   // yerel oyuncuya gelen darbe: kaçış / parry / blok / hasar
   receive(f, toN, unblockable, dmg) {
     const G = this.G, Pl = G.player;
-    if (this.iframe > 0) { this.float(Pl.p.clone().add(V(0, 1.7, 0)), 'kaçtın!', '#9fe7ff'); return 'dodge'; }
+    if (this.iframe > 0) { this.float(Pl.p.clone().add(V(0, 1.7, 0)), tr("kaçtın!"), '#9fe7ff'); return 'dodge'; }
     const pf = V(-Math.sin(Pl.yaw), 0, -Math.cos(Pl.yaw));
     const facing = pf.dot(toN.clone().negate()) > 0.5;
     const guardPt = Pl.p.clone().add(V(0, 1.3, 0)).addScaledVector(pf, 0.8);
     if (!unblockable && this.blocking && facing && this.W().cls === 'melee') {
       if (this.blockT < 0.42) {
         G.sfx.parry?.();
-        this.float(guardPt.clone().add(V(0, 0.3, 0)), 'PARRY!', '#7fe3ff', true);
+        this.float(guardPt.clone().add(V(0, 0.3, 0)), tr("PARRY!"), '#7fe3ff', true);
         this.hitstop = 0.14; this.slowmo = 0.3; G.shake = Math.max(G.shake, 0.35); this.fovKick = 5;
         this.vfx.flash(guardPt, { size: 0.9, color: '#9fe7ff', life: 0.18 });
         this.vfx.ring(guardPt, { size: 2.8, color: '#9fe7ff', life: 0.3, ground: false });
@@ -1101,7 +1102,7 @@ export class Combat {
     G.shake = Math.max(G.shake, clamp(1.1 - pd * 0.08, 0.2, 1));
     if (this.dead > 0 || Pl.mode !== 'world') return;
     if (pd < 3.6) {
-      if (this.iframe > 0) { this.float(Pl.p.clone().add(V(0, 1.7, 0)), 'kaçtın!', '#9fe7ff'); return; }
+      if (this.iframe > 0) { this.float(Pl.p.clone().add(V(0, 1.7, 0)), tr("kaçtın!"), '#9fe7ff'); return; }
       this.hurt(30, V(Pl.p.x - c.x, 0, Pl.p.z - c.z).normalize(), false);
       Pl.v.y = 4;
     }
@@ -1119,7 +1120,7 @@ export class Combat {
     this.swing = this.swing && this.swing.t > this.swing.def.act[0] ? this.swing : null;
     if (this.hp <= 0 && this.dead <= 0) {
       this.hp = 0; this.dead = 3; this.swing = null; this.blocking = false;
-      G.toast('Öldün!', `${this.kills} düşman · ${this.gold} altın`);
+      G.toast(tr("Öldün!"), tr("{0} düşman · {1} altın", this.kills, this.gold));
       G.sfx.sinkJingle();
     }
   }
@@ -1209,23 +1210,7 @@ export class Combat {
   ui() {
     const root = document.createElement('div');
     root.id = 'combat';
-    root.innerHTML = `
-      <div class="panel"><b>Antrenman</b>
-        <div class="kv"><kbd>Sol tık</kbd> kombo (3. vuruş bitirici) · <b2>basılı tut</b2>: ağır vuruş, havaya kaldırır</div>
-        <div class="kv"><kbd>Shift</kbd>+<kbd>Sol tık</kbd> koşarak saldırı · <kbd>Q</kbd> atıl (dokunulmaz)</div>
-        <div class="kv"><kbd>Sağ tık</kbd> blok · parlamayı görünce blok = <b2>parry</b2> · kırmızı parlama bloklanmaz, atıl!</div>
-        <div class="kv"><kbd>1</kbd> Pala <kbd>2</kbd> Tabanca <kbd>Teker</kbd> değiştir</div>
-        <hr>
-        <div class="kv"><kbd>Z</kbd> İskelet <kbd>X</kbd> Kafasız <kbd>C</kbd> Sharky <kbd>B</kbd> Mako</div>
-        <div class="kv"><kbd>N</kbd> dalga <kbd>K</kbd> temizle <kbd>I</kbd> ölümsüz: <span id="cgod">kapalı</span></div>
-        <hr>
-        <div class="stats"><span>Öldürülen <b id="ckills">0</b></span><span>Altın <b id="cgold">0</b></span><span>Dalga <b id="cwave">0</b></span><span>Düşman <b id="calive">0</b></span></div>
-      </div>
-      <div class="hpbox"><div class="hp"><i></i></div><span id="chp">100</span></div>
-      <div class="weap" id="cweap"></div>
-      <div class="hitmark" id="chit">✕</div>
-      <div class="vig" id="cvig"></div>
-      <div id="cfloats"></div><div id="cbars"></div>`;
+    root.innerHTML = tr("\n      <div class=\"panel\"><b>Antrenman</b>\n        <div class=\"kv\"><kbd>Sol tık</kbd> kombo (3. vuruş bitirici) · <b2>basılı tut</b2>: ağır vuruş, havaya kaldırır</div>\n        <div class=\"kv\"><kbd>Shift</kbd>+<kbd>Sol tık</kbd> koşarak saldırı · <kbd>Q</kbd> atıl (dokunulmaz)</div>\n        <div class=\"kv\"><kbd>Sağ tık</kbd> blok · parlamayı görünce blok = <b2>parry</b2> · kırmızı parlama bloklanmaz, atıl!</div>\n        <div class=\"kv\"><kbd>1</kbd> Pala <kbd>2</kbd> Tabanca <kbd>Teker</kbd> değiştir</div>\n        <hr>\n        <div class=\"kv\"><kbd>Z</kbd> İskelet <kbd>X</kbd> Kafasız <kbd>C</kbd> Sharky <kbd>B</kbd> Mako</div>\n        <div class=\"kv\"><kbd>N</kbd> dalga <kbd>K</kbd> temizle <kbd>I</kbd> ölümsüz: <span id=\"cgod\">kapalı</span></div>\n        <hr>\n        <div class=\"stats\"><span>Öldürülen <b id=\"ckills\">0</b></span><span>Altın <b id=\"cgold\">0</b></span><span>Dalga <b id=\"cwave\">0</b></span><span>Düşman <b id=\"calive\">0</b></span></div>\n      </div>\n      <div class=\"hpbox\"><div class=\"hp\"><i></i></div><span id=\"chp\">100</span></div>\n      <div class=\"weap\" id=\"cweap\"></div>\n      <div class=\"hitmark\" id=\"chit\">✕</div>\n      <div class=\"vig\" id=\"cvig\"></div>\n      <div id=\"cfloats\"></div><div id=\"cbars\"></div>");
     document.getElementById('hud').append(root);
     this.el = {
       root, panel: root.querySelector('.panel'), hpbox: root.querySelector('.hpbox'), kills: root.querySelector('#ckills'), gold: root.querySelector('#cgold'), wave: root.querySelector('#cwave'), alive: root.querySelector('#calive'),
@@ -1255,14 +1240,14 @@ export class Combat {
     E.weap.style.display = this.armed() && (this.testMode || Pl.mode === 'world') ? 'block' : 'none';
     E.kills.textContent = this.kills; E.gold.textContent = this.gold; E.wave.textContent = this.wave;
     E.alive.textContent = this.enemies.filter((e) => !e.dead).length;
-    E.god.textContent = this.god ? 'açık' : 'kapalı';
+    E.god.textContent = this.god ? tr("açık") : tr("kapalı");
     E.hp.style.width = `${(this.hp / this.maxHp) * 100}%`; E.hpn.textContent = Math.ceil(this.hp);
     const Wd = this.W(), rr = RARITY[this.G.inv?.[this.weapon] ?? 0];
     const nm = `<span style="color:${rr.color}">${rr.name} ${Wd.name}</span>`;
     const w = Wd.cls === 'melee'
-      ? `${nm}${this.blocking ? ' · blok' : ''}${this.charging ? (this.chargeFull ? ' · HAZIR' : ' · şarj') : ''}${this.swing ? ' · ' + this.swing.def.name : ''}`
-      : Wd.cls === 'gun' ? `${nm} · ${this.loaded ? (Wd.shells > 1 ? `${this.shells}/${Wd.shells}` : 'dolu') : 'doluyor…'}`
-        : `${nm} · ${this.G.inv?.bombs || 0} adet`;
+      ? `${nm}${this.blocking ? tr(" · blok") : ''}${this.charging ? (this.chargeFull ? tr(" · HAZIR") : tr(" · şarj")) : ''}${this.swing ? ' · ' + this.swing.def.name : ''}`
+      : Wd.cls === 'gun' ? `${nm} · ${this.loaded ? (Wd.shells > 1 ? `${this.shells}/${Wd.shells}` : 'dolu') : tr("doluyor…")}`
+        : tr("{0} · {1} adet", nm, this.G.inv?.bombs || 0);
     if (E.weap._t !== w) { E.weap.innerHTML = w; E.weap._t = w; }
     this.marker = Math.max(0, (this.marker || 0) - dt);
     E.hit.style.opacity = this.marker > 0 ? 1 : 0;

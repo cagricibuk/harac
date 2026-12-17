@@ -23,6 +23,7 @@ import { BodyProps } from './bodyprops.js';
 import { Shop, applyUpgrades } from './shop.js';
 import { Wheel, makeMapItem, makeCompassItem, updateTools, TOOLS } from './tools.js';
 import { WEAPONS, RARITY } from './combat.js';
+import { tr, LANG, setLang, translateDom } from './i18n.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 const $ = (s) => document.querySelector(s);
@@ -281,7 +282,7 @@ class Game {
           if (P.locked === 'wheel') { P.helmCam = !P.helmCam; this.helmPref = P.helmCam; }
           else P.thirdPerson = !P.thirdPerson;
         } break;
-        case 'KeyT': if (down && this.net.mic) { this.net.setMuted(!this.net.muted); this.toast(this.net.muted ? 'Mikrofon kapalı' : 'Mikrofon açık', 'T ile değiştir'); } break;
+        case 'KeyT': if (down && this.net.mic) { this.net.setMuted(!this.net.muted); this.toast(this.net.muted ? tr("Mikrofon kapalı") : tr("Mikrofon açık"), tr("T ile değiştir")); } break;
         case 'KeyG': if (TEST && down && this.mode === 'sail' && !this.net.client) { this.ship.addHole(this.ship.randomDeckPoint()); this.sfx.knock(); } break;
       }
       if (this.mode === 'combat' && down && this.combat) {
@@ -369,8 +370,8 @@ class Game {
     this.playing = false;
     Object.assign(this.input, { f: 0, b: 0, l: 0, r: 0, run: false, e: false, jump: false, lmb: false, rmb: false });
     $('#menu').style.display = 'grid'; $('#hud').style.display = 'none';
-    $('#start').textContent = this.started && this.mode === 'sail' ? 'Devam et' : 'Denize aç';
-    $('#fight').textContent = this.mode === 'combat' ? 'Antrenmana dön' : 'Antrenman';
+    $('#start').textContent = this.started && this.mode === 'sail' ? tr("Devam et") : tr("Denize aç");
+    $('#fight').textContent = this.mode === 'combat' ? tr("Antrenmana dön") : tr("Antrenman");
   }
   async start(mode = 'sail') {
     this.sfx.init();
@@ -397,8 +398,8 @@ class Game {
     $('#goals').style.display = sail ? 'block' : 'none';
     if (mode === 'combat') {
       this.combat.enter();
-      this.toast('Antrenman', 'N: dalga başlat · Z/X/C/B: tek düşman');
-    } else if (!this.introShown) { this.introShown = true; this.toast('Liman', 'İskeledeki Barbarossa seni bekliyor'); }
+      this.toast(tr("Antrenman"), tr("N: dalga başlat · Z/X/C/B: tek düşman"));
+    } else if (!this.introShown) { this.introShown = true; this.toast(tr("Liman"), tr("İskeledeki Barbarossa seni bekliyor")); }
   }
 
   toast(big, small = '', color = null) {
@@ -414,12 +415,12 @@ class Game {
   interactables() {
     const S = this.ship, P = this.player, list = [];
     if (P.mode === 'ship') {
-      if (!P.locked) list.push({ id: 'wheel', local: SHIP.wheelCenter, r: 0.6, text: '<b>[E]</b> Dümene geç', press: () => { P.locked = 'wheel'; P.activity = { kind: 'wheel', t: 0 }; P.yaw = Math.PI / 2; P.pitch = -0.12; P.helmCam = !!this.helmPref; P.helmYaw = 0; this.sfx.knock(); } });
+      if (!P.locked) list.push({ id: 'wheel', local: SHIP.wheelCenter, r: 0.6, text: tr("<b>[E]</b> Dümene geç"), press: () => { P.locked = 'wheel'; P.activity = { kind: 'wheel', t: 0 }; P.yaw = Math.PI / 2; P.pitch = -0.12; P.helmCam = !!this.helmPref; P.helmYaw = 0; this.sfx.knock(); } });
       const sail = (key, mast, name) => {
         const open = S.sails[key] > 0.5;
         list.push({
           id: 'sail' + key, local: mast.clone().add(new THREE.Vector3(0, 1.0, 0)), r: 0.95,
-          text: `<b>[E basılı]</b> ${name} ${open ? 'topla' : 'aç'}`, holdable: true,
+          text: tr("<b>[E basılı]</b> {0} {1}", name, open ? tr("topla") : tr("aç")), holdable: true,
           hold: (dt, h) => {
             if (h.dir === undefined) h.dir = open ? -1 : 1;
             S.sails[key] = Math.max(0, Math.min(1, S.sails[key] + h.dir * 0.55 * dt));
@@ -430,19 +431,19 @@ class Game {
           },
         });
       };
-      sail('main', SHIP.mainMast, 'Ana yelkeni');
-      sail('fore', SHIP.foreMast, 'Pruva yelkenini');
+      sail('main', SHIP.mainMast, tr("Ana yelkeni"));
+      sail('fore', SHIP.foreMast, tr("Pruva yelkenini"));
       if (S.anchorDown) list.push({
-        id: 'anchor', local: SHIP.capstan.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.9, text: '<b>[E basılı]</b> Çapayı kaldır', holdable: true,
+        id: 'anchor', local: SHIP.capstan.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.9, text: tr("<b>[E basılı]</b> Çapayı kaldır"), holdable: true,
         hold: (dt, h) => { h.p = (h.p || 0) + dt / 2.4; P.activity.kind = 'capstan'; h.snd = (h.snd || 0) - dt; if (h.snd < 0) { h.snd = 0.3; this.sfx.chain(); } if (h.p >= 1) { S.anchorDown = false; this.net.ctrl({ a: 0 }); this.sfx.bell(); } return h.p; },
       });
-      else list.push({ id: 'anchor', local: SHIP.capstan.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.9, text: '<b>[E]</b> Çapayı at', press: () => { S.anchorDown = true; this.net.ctrl({ a: 1 }); this.sfx.chain(); this.sfx.splash(1.5); } });
-      if (!P.held && this.deckBucket.parent) list.push({ id: 'bucket', local: this.bucketLocal.clone().add(new THREE.Vector3(0, 0.2, 0)), r: 0.45, text: '<b>[E]</b> Kovayı al', press: () => { P.held = 'bucket'; P.bucketFull = false; this.deckBucket.removeFromParent(); P.activity = { kind: 'grab', t: 0 }; this.sfx.pickup(); } });
-      if (!P.held) list.push({ id: 'plank', local: SHIP.plankSpot.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.5, text: '<b>[E]</b> Tahta al', press: () => { P.held = 'plank'; P.activity = { kind: 'grab', t: 0 }; this.sfx.pickup(); } });
+      else list.push({ id: 'anchor', local: SHIP.capstan.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.9, text: tr("<b>[E]</b> Çapayı at"), press: () => { S.anchorDown = true; this.net.ctrl({ a: 1 }); this.sfx.chain(); this.sfx.splash(1.5); } });
+      if (!P.held && this.deckBucket.parent) list.push({ id: 'bucket', local: this.bucketLocal.clone().add(new THREE.Vector3(0, 0.2, 0)), r: 0.45, text: tr("<b>[E]</b> Kovayı al"), press: () => { P.held = 'bucket'; P.bucketFull = false; this.deckBucket.removeFromParent(); P.activity = { kind: 'grab', t: 0 }; this.sfx.pickup(); } });
+      if (!P.held) list.push({ id: 'plank', local: SHIP.plankSpot.clone().add(new THREE.Vector3(0, 0.8, 0)), r: 0.5, text: tr("<b>[E]</b> Tahta al"), press: () => { P.held = 'plank'; P.activity = { kind: 'grab', t: 0 }; this.sfx.pickup(); } });
       for (const h of S.openHoles()) {
         list.push({
           id: h, local: h.local, r: 0.45,
-          text: P.held === 'plank' ? '<b>[E basılı]</b> Deliği yamala' : 'Delik! Yamamak için <b>tahta</b> al',
+          text: P.held === 'plank' ? tr("<b>[E basılı]</b> Deliği yamala") : tr("Delik! Yamamak için <b>tahta</b> al"),
           holdable: P.held === 'plank',
           hold: (dt, st) => {
             st.p = (st.p || 0) + dt / 1.5; P.activity.kind = 'hammer';
@@ -475,15 +476,15 @@ class Game {
     // bağlama göre eylemler (nişan almadan)
     if (!best && P.mode === 'ship' && P.held === 'bucket') {
       const nearRail = Math.abs(P.p.z) > 1.1 || P.p.x < -1.6 || P.p.x > 3.3;
-      if (!P.bucketFull && P.wading) best = { id: 'scoop', text: '<b>[E]</b> Kovayı doldur', press: () => { P.bucketFull = true; P.activity = { kind: 'scoop', t: 0 }; this.sfx.scoop(); } };
-      else if (P.bucketFull && nearRail) best = { id: 'throw', text: '<b>[E]</b> Suyu denize at', press: () => this.throwWater(true) };
-      else if (P.bucketFull) best = { id: 'throw', text: 'Küpeşteye git · <b>[E]</b> yere dök', press: () => this.throwWater(false) };
-      else if (this.ship.flood > 0.02) best = { id: 'hint', text: 'Su biriken ana güverteye in' };
+      if (!P.bucketFull && P.wading) best = { id: 'scoop', text: tr("<b>[E]</b> Kovayı doldur"), press: () => { P.bucketFull = true; P.activity = { kind: 'scoop', t: 0 }; this.sfx.scoop(); } };
+      else if (P.bucketFull && nearRail) best = { id: 'throw', text: tr("<b>[E]</b> Suyu denize at"), press: () => this.throwWater(true) };
+      else if (P.bucketFull) best = { id: 'throw', text: tr("Küpeşteye git · <b>[E]</b> yere dök"), press: () => this.throwWater(false) };
+      else if (this.ship.flood > 0.02) best = { id: 'hint', text: tr("Su biriken ana güverteye in") };
     }
-    if (!best && P.mode === 'world' && P.nearHull && P.inWater !== undefined) best = { id: 'climb', text: '<b>[E]</b> Gemiye tırman', press: () => { P.climbAboard(this.ship); this.sfx.splash(0.5); } };
+    if (!best && P.mode === 'world' && P.nearHull && P.inWater !== undefined) best = { id: 'climb', text: tr("<b>[E]</b> Gemiye tırman"), press: () => { P.climbAboard(this.ship); this.sfx.splash(0.5); } };
     if (P.locked === 'cannon') best = { id: 'uncannon', text: this.naval.prompt(), press: () => this.naval.dismount() };
-    if (!best && this.canTrim && P.locked !== 'wheel') best = { id: 'trimhint', text: '<b>Z / C</b> yelken açısını çevir' };
-    if (P.locked === 'wheel') best = { id: 'unwheel', text: P.helmCam ? '<b>A / D</b> dümen · <b>Z / C</b> yelken · <b>fare</b> etrafa bak · <b>teker</b> yakınlaş · <b>V</b> 1. şahıs · <b>[E]</b> bırak' : '<b>A / D</b> dümen · <b>Z / C</b> yelken açısı · <b>V</b> geniş kamera · <b>[E]</b> bırak', press: () => { P.locked = null; P.activity = { kind: 'idle', t: 0 }; } };
+    if (!best && this.canTrim && P.locked !== 'wheel') best = { id: 'trimhint', text: tr("<b>Z / C</b> yelken açısını çevir") };
+    if (P.locked === 'wheel') best = { id: 'unwheel', text: P.helmCam ? tr("<b>A / D</b> dümen · <b>Z / C</b> yelken · <b>fare</b> etrafa bak · <b>teker</b> yakınlaş · <b>V</b> 1. şahıs · <b>[E]</b> bırak") : tr("<b>A / D</b> dümen · <b>Z / C</b> yelken açısı · <b>V</b> geniş kamera · <b>[E]</b> bırak"), press: () => { P.locked = null; P.activity = { kind: 'idle', t: 0 }; } };
     return best;
   }
 
@@ -536,10 +537,10 @@ class Game {
     // yelken açısı: dümendeyken ya da bir direğin dibindeyken Z / C
     const nearMast = P.mode === 'ship' && !P.locked && [SHIP.mainMast, SHIP.foreMast].some((m) => Math.hypot(P.p.x - m.x, P.p.z - m.z) < 4.5);
     this.canTrim = this.mode === 'sail' && (P.locked === 'wheel' || nearMast);
-    const tr = this.canTrim ? (I.trimL ? 1 : 0) - (I.trimR ? 1 : 0) : 0;
-    if (tr) {
+    const trimIn = this.canTrim ? (I.trimL ? 1 : 0) - (I.trimR ? 1 : 0) : 0;
+    if (trimIn) {
       const before = S.trim;
-      S.trim = Math.max(-1, Math.min(1, S.trim + tr * dt * 0.7));
+      S.trim = Math.max(-1, Math.min(1, S.trim + trimIn * dt * 0.7));
       if (Math.floor(before * 10) !== Math.floor(S.trim * 10)) this.sfx.creak();
       this.net.ctrl({ tr: Math.round(S.trim * 100) / 100 });
     }
@@ -693,14 +694,14 @@ class Game {
       const r = RARITY[this.inv[k]];
       list.push({ id: k, icon: icons[k], name: `${WEAPONS[k].name}${k === 'bomb' ? ' ×' + this.inv.bombs : ''}`, color: r.color });
     }
-    if (this.inv.rum > 0) list.push({ id: 'rum', icon: icons.rum, name: `Rom ×${this.inv.rum}`, key: '7' });
+    if (this.inv.rum > 0) list.push({ id: 'rum', icon: icons.rum, name: tr("Rom ×{0}", this.inv.rum), key: '7' });
     return [...list, ...TOOLS.filter((t) => !WEAPONS[t.id])];
   }
   owns(id) { if (id === 'rum') return (this.inv.rum || 0) > 0; return !WEAPONS[id] || (this.inv[id] !== undefined && (id !== 'bomb' || this.inv.bombs > 0)); }
   // dükkân/hediye: silah, bomba ya da rom
   giveItem(g) {
-    if (g.rum) { this.inv.rum = (this.inv.rum || 0) + g.rum; this.toast(`+${g.rum} rom şişesi`, '7 ile eline al, sol tıkla iç'); this.sfx.pickup?.(); }
-    if (g.bombs) { this.inv.bombs = (this.inv.bombs || 0) + g.bombs; this.inv.bomb ??= 0; this.toast(`+${g.bombs} bomba`, '6 ile eline al, sol tıkla at'); this.sfx.pickup?.(); }
+    if (g.rum) { this.inv.rum = (this.inv.rum || 0) + g.rum; this.toast(tr("+{0} rom şişesi", g.rum), tr("7 ile eline al, sol tıkla iç")); this.sfx.pickup?.(); }
+    if (g.bombs) { this.inv.bombs = (this.inv.bombs || 0) + g.bombs; this.inv.bomb ??= 0; this.toast(tr("+{0} bomba", g.bombs), tr("6 ile eline al, sol tıkla at")); this.sfx.pickup?.(); }
     if (g.w) this.addGear(g.w, g.r);
   }
   // rom: can + cesaret, ama ekran sallanır
@@ -711,7 +712,7 @@ class Game {
     this.combat.hp = Math.min(this.combat.maxHp, this.combat.hp + 15);
     P.activity = { kind: 'drink', t: 0 };
     this.sfx.gulp?.();
-    if (this.drunk > 0.9) this.toast('Hık!', 'Dünya biraz dönüyor…');
+    if (this.drunk > 0.9) this.toast(tr("Hık!"), tr("Dünya biraz dönüyor…"));
     if (!free && (this.inv.rum || 0) <= 0) setTimeout(() => { if (this.player.tool === 'rum') this.setTool('sword'); }, 900);
   }
   cycleClass(cls) {
@@ -728,19 +729,19 @@ class Game {
   // hazineden silah/bomba: daha iyi nadirlikse eskisinin yerine geçer
   addGear(w, r) {
     const R = RARITY[r], name = `${R.name} ${WEAPONS[w].name}`;
-    if (w === 'bomb') { const n = [2, 3, 5][r]; this.inv.bombs = (this.inv.bombs || 0) + n; this.inv.bomb = Math.max(this.inv.bomb ?? 0, r); this.toast(`+${n} bomba`, `${R.name} · 6 ile seç`, R.color); }
-    else if (this.inv[w] === undefined || r > this.inv[w]) { this.inv[w] = r; this.toast(name, 'Yeni silah! Tab ile çarktan seç', R.color); this.setTool(w); }
-    else this.toast(name, 'Elindeki daha iyi', R.color);
+    if (w === 'bomb') { const n = [2, 3, 5][r]; this.inv.bombs = (this.inv.bombs || 0) + n; this.inv.bomb = Math.max(this.inv.bomb ?? 0, r); this.toast(tr("+{0} bomba", n), tr("{0} · 6 ile seç", R.name), R.color); }
+    else if (this.inv[w] === undefined || r > this.inv[w]) { this.inv[w] = r; this.toast(name, tr("Yeni silah! Tab ile çarktan seç"), R.color); this.setTool(w); }
+    else this.toast(name, tr("Elindeki daha iyi"), R.color);
     this.sfx.pickup?.(); this.sfx.coin?.();
   }
   setTool(id) {
     const P = this.player;
     if (P.tool === id) return;
-    if (!this.owns(id)) { this.toast('Bu silah sende yok', 'Hazinelerde ya da dükkânda bulabilirsin'); return; }
+    if (!this.owns(id)) { this.toast(tr("Bu silah sende yok"), tr("Hazinelerde ya da dükkânda bulabilirsin")); return; }
     if (WEAPONS[id]) this.combat.switchTo(id);
     else { P.tool = id; this.sfx.draw?.(); }
     const t = TOOLS.find((x) => x.id === id);
-    if (t && P.held) this.toast(t.name, 'Önce elindekini bırak (Q)');
+    if (t && P.held) this.toast(t.name, tr("Önce elindekini bırak (Q)"));
   }
   doEmote(id) {
     const P = this.player;
@@ -777,7 +778,7 @@ class Game {
     this.combat.hp = this.combat.maxHp; this.combat.dead = 0;
     this.bucketLocal = SHIP.bucketSpot.clone(); this.deckBucket.position.copy(this.bucketLocal); this.ship.root.add(this.deckBucket);
     this._dayK = undefined;
-    this.toast(`${carry.day}. gün`, `Barbarossa’nın yeni taksiti: ${this.quest.quota} altın`);
+    this.toast(tr("{0}. gün", carry.day), tr("Barbarossa’nın yeni taksiti: {0} altın", this.quest.quota));
     this.sfx.bell?.();
   }
   respawnOnShip() {
@@ -785,7 +786,7 @@ class Game {
     if (P.held === 'loot') this.quest.drop(); else if (P.held) this.dropItem();
     if (P.mode === 'world') P.toShip(this.ship, SHIP.spawn.clone());
     P.p.copy(SHIP.spawn); P.v.set(0, 0, 0); P.locked = null; P.activity = { kind: 'idle', t: 0 }; P.inWater = false;
-    this.toast('Gemide uyandın', 'Ganimetin düştüğün yerde kaldı');
+    this.toast(tr("Gemide uyandın"), tr("Ganimetin düştüğün yerde kaldı"));
   }
 
   // gün ilerledikçe güneş alçalır, ışık turuncuya döner (k: 0 sabah → 1 gün batımı)
@@ -845,7 +846,7 @@ class Game {
     this.makoMarker.scale.setScalar(pulse * 1.6);
     if (intro) for (const k in M) M[k].visible = false;
     if (!G.done && G.anchor && G.sails && G.wheel) {
-      G.done = true; this.toast('Yelkenler fora!', 'Rüzgârı yandan al, Z / C ile yelken açısını ayarla');
+      G.done = true; this.toast(tr("Yelkenler fora!"), tr("Rüzgârı yandan al, Z / C ile yelken açısını ayarla"));
     }
   }
 
@@ -861,15 +862,15 @@ class Game {
     if (ev.type === 'step') this.sfx.step(ev.surface);
     if (ev.type === 'jump') this.sfx.step('wood');
     if (ev.type === 'splash') { this.sfx.splash(ev.size); this.drops.emit(ev.pos, new THREE.Vector3(0, 3, 0), 40, 2.5, 0.1); }
-    if (ev.type === 'fall') this.toast('Denize düştün!', 'Gövdeye yüz, [E] ile tırman');
+    if (ev.type === 'fall') this.toast(tr("Denize düştün!"), tr("Gövdeye yüz, [E] ile tırman"));
     if (ev.type === 'crash') {
       this.sfx.crash(ev.power);
       this.shake = Math.min(1.2, 0.4 + ev.power * 0.15);
       const p = ev.pos.clone(); p.y = waterHeight(p.x, p.z, this.t) + 0.5;
       this.drops.emit(p, new THREE.Vector3(0, 5, 0), 140, 4, 0.14, 1.6);
-      this.toast('Kayaya çarptık!', 'Güvertede delikler var: tahtayla yamala, kovayla boşalt');
+      this.toast(tr("Kayaya çarptık!"), tr("Güvertede delikler var: tahtayla yamala, kovayla boşalt"));
     }
-    if (ev.type === 'sinking') { this.toast('Gemi batıyor!', 'Batarsa koşu biter — su boşaltın!'); this.sfx.sinkJingle(); }
+    if (ev.type === 'sinking') { this.toast(tr("Gemi batıyor!"), tr("Batarsa koşu biter — su boşaltın!")); this.sfx.sinkJingle(); }
   }
 
   sinkReset() {
@@ -884,7 +885,7 @@ class Game {
       this.bucketLocal = SHIP.bucketSpot.clone(); this.deckBucket.position.copy(this.bucketLocal); this.ship.root.add(this.deckBucket);
       $('#fade').style.opacity = 0;
       this.resetting = false;
-      this.toast('Limana geri sürüklendin', 'Bu sefer delikleri dert etme…');
+      this.toast(tr("Limana geri sürüklendin"), tr("Bu sefer delikleri dert etme…"));
     }, 1300);
   }
 
@@ -933,10 +934,10 @@ class Game {
     if (pr._t !== txt) { pr.innerHTML = txt; pr._t = txt; }
     $('#ring circle').style.strokeDashoffset = 126 * (1 - Math.min(1, ringP));
     const heading = (((-P.worldYaw(S) * 180) / Math.PI) % 360 + 360) % 360;
-    $('#spd').textContent = `${(Math.abs(S.speed) * 1.944).toFixed(1)} knot`;
+    $('#spd').textContent = tr("{0} knot", (Math.abs(S.speed) * 1.944).toFixed(1));
     const windRel = ((Math.atan2(this.wind.dir.x, -this.wind.dir.z) * 180) / Math.PI - heading + 720) % 360;
     $('#windarrow').style.transform = `rotate(${windRel - 90}deg)`;
-    $('#wnd').textContent = `${Math.round(this.wind.strength * 18)} knot`;
+    $('#wnd').textContent = tr("{0} knot", Math.round(this.wind.strength * 18));
     $('#sm i').style.width = `${S.sails.main * 100}%`;
     $('#sf i').style.width = `${S.sails.fore * 100}%`;
     // yelken açısı göstergesi: işaret = şu anki açı, yeşil bant = ideal
@@ -944,18 +945,18 @@ class Game {
     if (si) {
       $('#trim b').style.left = `${50 - S.trim * 50}%`;
       $('#trim em').style.left = `${50 - si.opt * 50}%`;
-      const z = { dead: ['Ölü bölge! Dümeni çevir', 'bad'], orsa: ['Orsa', ''], apaz: ['Apaz (en hızlı)', 'good'], genis: ['Geniş apaz', 'good'], pupa: ['Pupa', ''] }[si.zone];
-      const trimTxt = si.trimEff > 0.9 ? 'yelken iyi' : si.trimEff > 0.6 ? 'yelkeni ayarla' : 'yelken boşta!';
+      const z = { dead: [tr("Ölü bölge! Dümeni çevir"), 'bad'], orsa: [tr("Orsa"), ''], apaz: [tr("Apaz (en hızlı)"), 'good'], genis: [tr("Geniş apaz"), 'good'], pupa: [tr("Pupa"), ''] }[si.zone];
+      const trimTxt = si.trimEff > 0.9 ? tr("yelken iyi") : si.trimEff > 0.6 ? tr("yelkeni ayarla") : tr("yelken boşta!");
       const el = $('#seyir'), txt = `${z[0]} · ${trimTxt}`;
       if (el._t !== txt) { el.textContent = txt; el._t = txt; el.className = 'v ' + (si.zone === 'dead' ? 'bad' : si.trimEff < 0.6 ? 'warn' : z[1]); }
     }
-    $('#anc').textContent = S.anchorDown ? 'Aşağıda' : 'Yukarıda';
+    $('#anc').textContent = S.anchorDown ? tr("Aşağıda") : tr("Yukarıda");
     $('#flood i').style.width = `${S.flood * 100}%`;
     $('#holes').textContent = S.openHoles().length;
     $('#hud').classList.toggle('wide', P.wideHelm());
     const room = $('#room');
     if (this.net.active) {
-      const txt = `Oda <b>${this.net.code}</b> · ${this.net.peerCount() + 1} oyuncu${this.net.isHost ? ' · kaptan sensin' : ''} · ${this.net.mic ? (this.net.muted ? 'mik kapalı (T)' : 'mik açık (T)') : 'mik yok'}`;
+      const txt = tr("Oda <b>{0}</b> · {1} oyuncu{2} · {3}", this.net.code, this.net.peerCount() + 1, this.net.isHost ? tr(" · kaptan sensin") : '', this.net.mic ? (this.net.muted ? tr("mik kapalı (T)") : tr("mik açık (T)")) : tr("mik yok"));
       if (room._t !== txt) { room.innerHTML = txt; room._t = txt; }
       room.style.display = 'block';
     } else room.style.display = 'none';
@@ -964,14 +965,14 @@ class Game {
     if (P.locked === 'wheel') rud.querySelector('i').style.left = `${50 + S.wheel * 46}%`;
     const held = $('#held');
     held.style.display = P.held ? 'block' : 'none';
-    if (P.held) held.textContent = P.held === 'loot' ? `${P.heldItem.def.name} (${P.heldItem.def.value})  ·  Q bırak` : P.held === 'bucket' ? (P.bucketFull ? 'Kova (dolu)  ·  Q bırak' : 'Kova  ·  Q bırak') : 'Tahta  ·  Q bırak';
+    if (P.held) held.textContent = P.held === 'loot' ? tr("{0} ({1})  ·  Q bırak", P.heldItem.def.name, P.heldItem.def.value) : P.held === 'bucket' ? (P.bucketFull ? tr("Kova (dolu)  ·  Q bırak") : tr("Kova  ·  Q bırak")) : tr("Tahta  ·  Q bırak");
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) $('#toast').style.opacity = 0; }
   }
 
   compass(h) {
     const strip = $('#compass .strip');
     if (!strip._built) {
-      const names = { 0: 'K', 45: 'KD', 90: 'D', 135: 'GD', 180: 'G', 225: 'GB', 270: 'B', 315: 'KB' };
+      const names = { 0: tr("K"), 45: tr("KD"), 90: tr("D"), 135: tr("GD"), 180: tr("G"), 225: tr("GB"), 270: tr("B"), 315: tr("KB") };
       let s = '';
       for (let r = 0; r < 3; r++) for (let d = 0; d < 360; d += 15) s += `<span>${names[d] || '·'}</span>`;
       strip.innerHTML = s; strip._built = true;
@@ -1011,9 +1012,14 @@ class Game {
 }
 
 // ---------- başlat ----------
+translateDom();
+document.querySelectorAll('#langSw button').forEach((b) => {
+  b.setAttribute('aria-pressed', b.dataset.l === LANG);
+  b.addEventListener('click', () => { if (b.dataset.l !== LANG) setLang(b.dataset.l); });
+});
 (async () => {
   try {
-    const A = await loadAll((p) => { $('#bar i').style.width = `${Math.round(p * 100)}%`; $('#loadtxt').textContent = `Gemi yükleniyor… %${Math.round(p * 100)}`; });
+    const A = await loadAll((p) => { $('#bar i').style.width = `${Math.round(p * 100)}%`; $('#loadtxt').textContent = tr("Gemi yükleniyor… %{0}", Math.round(p * 100)); });
     const game = new Game(A);
     window.HARAC = game;
     $('#load').style.display = 'none';
@@ -1030,7 +1036,7 @@ class Game {
     // çok oyunculu lobi
     const st = (t) => { $('#mpStatus').textContent = t; };
     game.net.onStatus = st;
-    game.net.onPeers = () => { const n = game.net.peerCount() + 1; $('#mpPeers').textContent = `${n} oyuncu: ${['Sen', ...[...game.net.remotes.values()].map((r) => r.name)].join(', ')}`; };
+    game.net.onPeers = () => { const n = game.net.peerCount() + 1; $('#mpPeers').textContent = tr("{0} oyuncu: {1}", n, [tr("Sen"), ...[...game.net.remotes.values()].map((r) => r.name)].join(', ')); };
     const nameEl = $('#mpName');
     try { nameEl.value = localStorage.getItem('harac-name') || ''; } catch { /* yok */ }
     const myName = () => { const n = nameEl.value.trim() || CHARS[game.charIdx].name; try { localStorage.setItem('harac-name', n); } catch { /* yok */ } return n; };
@@ -1038,22 +1044,22 @@ class Game {
       // itch.io'da oyun bir iframe içinde: link işe yaramaz, kodu paylaş
       const url = EMBED ? code : `${location.origin}${location.pathname}?oda=${code}`;
       $('#mpLink').innerHTML = '';
-      const b = document.createElement('button'); b.textContent = EMBED ? 'Kodu kopyala' : 'Davet linkini kopyala';
-      b.addEventListener('click', () => copyText(url).then(() => { b.textContent = 'Kopyalandı!'; }, () => { b.textContent = EMBED ? 'Kodu arkadaşına yaz: ' + code : url; }));
+      const b = document.createElement('button'); b.textContent = EMBED ? tr("Kodu kopyala") : tr("Davet linkini kopyala");
+      b.addEventListener('click', () => copyText(url).then(() => { b.textContent = tr("Kopyalandı!"); }, () => { b.textContent = EMBED ? tr("Kodu arkadaşına yaz: ") + code : url; }));
       const c = document.createElement('div'); c.className = 'code'; c.textContent = code;
       $('#mpLink').append(c, b);
     };
     $('#mpHost').addEventListener('click', async () => {
-      try { const code = await game.net.host(myName()); link(code); game.net.onPeers(); } catch (e) { st('Oda kurulamadı: ' + e.message); }
+      try { const code = await game.net.host(myName()); link(code); game.net.onPeers(); } catch (e) { st(tr("Oda kurulamadı: ") + e.message); }
     });
     $('#mpJoin').addEventListener('click', async () => {
-      try { const code = await game.net.join($('#mpCode').value, myName()); link(code); game.net.onPeers(); } catch (e) { st('Katılamadın: ' + e.message); }
+      try { const code = await game.net.join($('#mpCode').value, myName()); link(code); game.net.onPeers(); } catch (e) { st(tr("Katılamadın: ") + e.message); }
     });
     $('#mpMic').addEventListener('click', async () => {
-      try { await game.net.enableMic(); $('#mpMic').textContent = game.net.muted ? 'Mikrofon kapalı' : 'Mikrofon açık'; } catch (e) { st('Mikrofon açılamadı: ' + e.message); }
+      try { await game.net.enableMic(); $('#mpMic').textContent = game.net.muted ? tr("Mikrofon kapalı") : tr("Mikrofon açık"); } catch (e) { st(tr("Mikrofon açılamadı: ") + e.message); }
     });
     const qp = new URLSearchParams(location.search).get('oda');
-    if (qp) { $('#mpCode').value = qp.toUpperCase(); st('Davet kodu hazır: Katıl’a bas.'); }
+    if (qp) { $('#mpCode').value = qp.toUpperCase(); st(tr("Davet kodu hazır: Katıl’a bas.")); }
     $('#fight').addEventListener('click', () => game.start('combat'));
     $('#fsBtn').addEventListener('click', () => { const d = document; if (d.fullscreenElement) d.exitFullscreen?.(); else d.documentElement.requestFullscreen?.().catch(() => {}); });
     if (matchMedia('(hover: none) and (pointer: coarse)').matches) $('#touchWarn').style.display = 'flex';
@@ -1062,6 +1068,6 @@ class Game {
     else { game.showMenu(); game.loop(); }
   } catch (err) {
     console.error(err);
-    $('#loadtxt').textContent = 'Yükleme hatası: ' + err.message;
+    $('#loadtxt').textContent = tr("Yükleme hatası: ") + err.message;
   }
 })();

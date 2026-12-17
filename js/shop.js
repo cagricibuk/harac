@@ -2,27 +2,28 @@
 // Kaptan onaylar: kasa ortak, gemi yükseltmeleri ortak, kişisel yükseltmeler alan oyuncuya ait.
 import * as THREE from 'three';
 import { RARITY, WEAPONS } from './combat.js';
+import { tr } from './i18n.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 export const UPGRADES = {
   ship: [
-    { k: 'hull', name: 'Sağlam gövde', desc: 'Deliklerden %20 daha yavaş su alır', cost: [200, 400, 700], icon: '🛡' },
-    { k: 'sail', name: 'Geniş yelken', desc: '+%8 seyir hızı', cost: [200, 400, 700], icon: '⛵' },
-    { k: 'cannon', name: 'Top ustası', desc: '%15 hızlı dolum, +%20 gülle hasarı', cost: [250, 450, 750], icon: '💥' },
-    { k: 'bucket', name: 'Büyük kova', desc: 'Her kovada %50 daha çok su', cost: [150, 300, 500], icon: '🪣' },
+    { k: 'hull', name: tr("Sağlam gövde"), desc: tr("Deliklerden %20 daha yavaş su alır"), cost: [200, 400, 700], icon: '🛡' },
+    { k: 'sail', name: tr("Geniş yelken"), desc: tr("+%8 seyir hızı"), cost: [200, 400, 700], icon: '⛵' },
+    { k: 'cannon', name: tr("Top ustası"), desc: tr("%15 hızlı dolum, +%20 gülle hasarı"), cost: [250, 450, 750], icon: '💥' },
+    { k: 'bucket', name: tr("Büyük kova"), desc: tr("Her kovada %50 daha çok su"), cost: [150, 300, 500], icon: '🪣' },
   ],
   p: [
-    { k: 'hp', name: 'Demir mide', desc: '+25 en yüksek can', cost: [150, 300, 500], icon: '❤' },
-    { k: 'armor', name: 'Deri zırh', desc: 'Alınan hasar %12 azalır', cost: [180, 360, 600], icon: '🧥' },
-    { k: 'blade', name: 'Bileği taşı', desc: 'Yakın dövüş hasarı +%15', cost: [150, 300, 500], icon: '⚔' },
-    { k: 'powder', name: 'İyi barut', desc: 'Ateşli silah %15 hızlı dolum, +%10 hasar', cost: [150, 300, 500], icon: '✹' },
+    { k: 'hp', name: tr("Demir mide"), desc: tr("+25 en yüksek can"), cost: [150, 300, 500], icon: '❤' },
+    { k: 'armor', name: tr("Deri zırh"), desc: tr("Alınan hasar %12 azalır"), cost: [180, 360, 600], icon: '🧥' },
+    { k: 'blade', name: tr("Bileği taşı"), desc: tr("Yakın dövüş hasarı +%15"), cost: [150, 300, 500], icon: '⚔' },
+    { k: 'powder', name: tr("İyi barut"), desc: tr("Ateşli silah %15 hızlı dolum, +%10 hasar"), cost: [150, 300, 500], icon: '✹' },
   ],
   items: [
-    { k: 'bomb', name: 'Bomba ×3', desc: 'Sıradan bomba', cost: 120, icon: '💣', give: { bombs: 3 } },
-    { k: 'rum', name: 'Rom şişesi ×2', desc: 'İç: can + cesaret, ama sarhoş eder', cost: 40, icon: '🍾', give: { rum: 2 } },
-    { k: 'axe1', name: 'Nadir Balta', desc: `hasar ×${(1.45 * 1.25).toFixed(2)}`, cost: 300, icon: '🪓', give: { w: 'axe', r: 1 } },
-    { k: 'shotgun1', name: 'Nadir Çift namlulu', desc: `${Math.round(20 * 1.25)}×7 saçma`, cost: 400, icon: '✸', give: { w: 'shotgun', r: 1 } },
-    { k: 'rifle1', name: 'Nadir Tüfek', desc: `${Math.round(105 * 1.25)} hasar, uzak menzil`, cost: 450, icon: '➶', give: { w: 'rifle', r: 1 } },
+    { k: 'bomb', name: tr("Bomba ×3"), desc: tr("Sıradan bomba"), cost: 120, icon: '💣', give: { bombs: 3 } },
+    { k: 'rum', name: tr("Rom şişesi ×2"), desc: tr("İç: can + cesaret, ama sarhoş eder"), cost: 40, icon: '🍾', give: { rum: 2 } },
+    { k: 'axe1', name: tr("Nadir Balta"), desc: tr("hasar ×{0}", (1.45 * 1.25).toFixed(2)), cost: 300, icon: '🪓', give: { w: 'axe', r: 1 } },
+    { k: 'shotgun1', name: tr("Nadir Çift namlulu"), desc: tr("{0}×7 saçma", Math.round(20 * 1.25)), cost: 400, icon: '✸', give: { w: 'shotgun', r: 1 } },
+    { k: 'rifle1', name: tr("Nadir Tüfek"), desc: tr("{0} hasar, uzak menzil", Math.round(105 * 1.25)), cost: 450, icon: '➶', give: { w: 'rifle', r: 1 } },
   ],
 };
 const find = (k) => [...UPGRADES.ship.map((u) => ['ship', u]), ...UPGRADES.p.map((u) => ['p', u]), ...UPGRADES.items.map((u) => ['items', u])].find(([, u]) => u.k === k);
@@ -31,12 +32,7 @@ export class Shop {
   constructor(game) {
     this.G = game;
     const el = document.createElement('div'); el.id = 'shop'; el.className = 'ov';
-    el.innerHTML = `<div class="sbox"><h1 class="stitle">Tersane & Silahhane</h1>
-      <p class="swallet"></p>
-      <div class="scols"><section><h3>Gemi <small>(tüm tayfa)</small></h3><div data-c="ship"></div></section>
-      <section><h3>Kişisel <small>(sadece sen)</small></h3><div data-c="p"></div></section>
-      <section><h3>Silah ve eşya</h3><div data-c="items"></div></section></div>
-      <div class="pbtns"><button class="sclose">Kapat</button></div></div>`;
+    el.innerHTML = tr("<div class=\"sbox\"><h1 class=\"stitle\">Tersane & Silahhane</h1>\n      <p class=\"swallet\"></p>\n      <div class=\"scols\"><section><h3>Gemi <small>(tüm tayfa)</small></h3><div data-c=\"ship\"></div></section>\n      <section><h3>Kişisel <small>(sadece sen)</small></h3><div data-c=\"p\"></div></section>\n      <section><h3>Silah ve eşya</h3><div data-c=\"items\"></div></section></div>\n      <div class=\"pbtns\"><button class=\"sclose\">Kapat</button></div></div>");
     document.body.append(el);
     this.el = el;
     $('.sclose', el).addEventListener('click', () => this.close());
@@ -57,7 +53,7 @@ export class Shop {
   }
   render() {
     const G = this.G, Q = G.quest, up = Q.up, mine = up.p[Q.me()] || {};
-    $('.swallet', this.el).innerHTML = `Tayfa kasası: <b>${Q.wallet}</b> altın <small>· teslim edilen her altın kasaya da girer</small>`;
+    $('.swallet', this.el).innerHTML = tr("Tayfa kasası: <b>{0}</b> altın <small>· teslim edilen her altın kasaya da girer</small>", Q.wallet);
     for (const c of ['ship', 'p', 'items']) {
       const box = $(`[data-c=${c}]`, this.el);
       const html = UPGRADES[c].map((u) => {
@@ -67,7 +63,7 @@ export class Shop {
         const dots = c === 'items' ? '' : `<span class="sdots">${[0, 1, 2].map((i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>`;
         const col = u.give?.r !== undefined && u.give.w !== 'bomb' ? ` style="color:${RARITY[u.give.r].color}"` : '';
         return `<div class="scard"><span class="sicon">${u.icon}</span><div><b${col}>${u.name}</b>${dots}<small>${u.desc}</small></div>
-          <button data-k="${u.k}" ${max || cost > Q.wallet ? 'disabled' : ''}>${max ? 'TAM' : cost + ' ⛁'}</button></div>`;
+          <button data-k="${u.k}" ${max || cost > Q.wallet ? 'disabled' : ''}>${max ? tr("TAM") : cost + ' ⛁'}</button></div>`;
       }).join('');
       if (box._h !== html) {
         box.innerHTML = html; box._h = html;
